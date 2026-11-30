@@ -591,8 +591,9 @@ if (!empty($orders)) {
                 <th class="text-center" style="width: 105px;">Product Code</th>
                 <th class="text-center" style="width: 95px;">Pcs / Bdl</th>
                 <th class="text-center" style="width: 100px;">Qty</th>
+                <th class="text-end" style="width: 110px;">Unit Price</th>
                 <th class="text-center" style="width: 110px;">Total Pieces</th>
-                <th class="text-end" style="width: 95px;">Price</th>
+                <th class="text-end" style="width: 110px;">Price</th>
                 <th class="text-end" style="width: 110px;">Total</th>
               </tr>
             </thead>
@@ -606,6 +607,7 @@ if (!empty($orders)) {
                 $qty = (int)$itm['quantity'];
                 $ppb = !empty($itm['pieces_per_bundle']) ? (int)$itm['pieces_per_bundle'] : get_product_pieces_per_bundle($itm['product_id'], $itm['ruling_type'] ?? '', null);
                 $totalPieces = !empty($itm['total_pieces']) ? (int)$itm['total_pieces'] : ($isBundle ? ($qty * $ppb) : $qty);
+                $singlePiecePrice = (float)$itm['price'] / ($isBundle ? max(1, $ppb) : 1);
               ?>
                 <tr>
                   <td class="text-center small text-muted"><?php echo $sn++; ?></td>
@@ -624,6 +626,7 @@ if (!empty($orders)) {
                   <td class="text-center"><code class="fw-bold text-navy" style="font-size: 0.825rem;"><?php echo htmlspecialchars($itemCode ?: '-'); ?></code></td>
                   <td class="text-center small text-muted"><?php echo $isBundle ? ($ppb . ' Pcs') : '1 (Loose)'; ?></td>
                   <td class="text-center fw-bold text-navy"><?php echo $qty; ?></td>
+                  <td class="text-end fw-semibold text-success"><?php echo format_price($singlePiecePrice); ?></td>
                   <td class="text-center fw-bold">
                     <span class="badge <?php echo $isBundle ? 'bg-gold text-navy' : 'bg-light text-dark border'; ?> fs-7">
                       <?php echo $totalPieces; ?> Pcs
@@ -636,28 +639,28 @@ if (!empty($orders)) {
             </tbody>
             <tfoot>
               <?php $order_gst = get_order_gst_summary($single_order, $single_items); ?>
-              <tr><td colspan="7" class="text-end fw-semibold">Taxable Amount:</td><td class="text-end fw-semibold"><?php echo format_price($order_gst['taxable_amount']); ?></td></tr>
+              <tr><td colspan="8" class="text-end fw-semibold">Taxable Amount:</td><td class="text-end fw-semibold"><?php echo format_price($order_gst['taxable_amount']); ?></td></tr>
               <?php if ($single_order['discount'] > 0): ?>
-                <tr><td colspan="7" class="text-end text-success">Discount:</td><td class="text-end text-success">-<?php echo format_price($single_order['discount']); ?></td></tr>
+                <tr><td colspan="8" class="text-end text-success">Discount:</td><td class="text-end text-success">-<?php echo format_price($single_order['discount']); ?></td></tr>
               <?php endif; ?>
               <?php if (!empty($order_gst['has_multiple_rates'])): ?>
                 <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
                   <tr>
-                    <td colspan="7" class="text-end text-muted small"><?php echo htmlspecialchars($r['rate_label']); ?>:</td>
+                    <td colspan="8" class="text-end text-muted small"><?php echo htmlspecialchars($r['rate_label']); ?>:</td>
                     <td class="text-end text-muted small"><?php echo format_price($r['gst_amount']); ?></td>
                   </tr>
                 <?php endforeach; ?>
-                <tr><td colspan="7" class="text-end fw-semibold text-navy small">Total GST:</td><td class="text-end fw-semibold text-navy small"><?php echo format_price($order_gst['total_gst']); ?></td></tr>
+                <tr><td colspan="8" class="text-end fw-semibold text-navy small">Total GST:</td><td class="text-end fw-semibold text-navy small"><?php echo format_price($order_gst['total_gst']); ?></td></tr>
               <?php else: ?>
                 <?php $single_rate = !empty($order_gst['rates_breakdown']) ? reset($order_gst['rates_breakdown']) : null; ?>
-                <tr><td colspan="7" class="text-end text-muted small">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%):</td><td class="text-end text-muted small"><?php echo format_price($order_gst['cgst']); ?></td></tr>
-                <tr><td colspan="7" class="text-end text-muted small">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%):</td><td class="text-end text-muted small"><?php echo format_price($order_gst['sgst']); ?></td></tr>
-                <tr><td colspan="7" class="text-end fw-semibold text-navy small">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%):</td><td class="text-end fw-semibold text-navy small"><?php echo format_price($order_gst['total_gst']); ?></td></tr>
+                <tr><td colspan="8" class="text-end text-muted small">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%):</td><td class="text-end text-muted small"><?php echo format_price($order_gst['cgst']); ?></td></tr>
+                <tr><td colspan="8" class="text-end text-muted small">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%):</td><td class="text-end text-muted small"><?php echo format_price($order_gst['sgst']); ?></td></tr>
+                <tr><td colspan="8" class="text-end fw-semibold text-navy small">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%):</td><td class="text-end fw-semibold text-navy small"><?php echo format_price($order_gst['total_gst']); ?></td></tr>
               <?php endif; ?>
               <?php if ($single_order['delivery_fee'] > 0): ?>
-                <tr><td colspan="7" class="text-end">Delivery Fee:</td><td class="text-end"><?php echo format_price($single_order['delivery_fee']); ?></td></tr>
+                <tr><td colspan="8" class="text-end">Delivery Fee:</td><td class="text-end"><?php echo format_price($single_order['delivery_fee']); ?></td></tr>
               <?php endif; ?>
-              <tr class="fs-5 fw-bold"><td colspan="7" class="text-end text-navy">Grand Total:</td><td class="text-end text-gold"><?php echo format_price($single_order['grand_total']); ?></td></tr>
+              <tr class="fs-5 fw-bold"><td colspan="8" class="text-end text-navy">Grand Total:</td><td class="text-end text-gold"><?php echo format_price($single_order['grand_total']); ?></td></tr>
             </tfoot>
           </table>
         </div>
@@ -1233,7 +1236,7 @@ if (!empty($orders)) {
       $wa_status = $wa_delivery_log ? strtolower($wa_delivery_log['status']) : 'not_sent';
       $wa_pdf_path = dirname(__DIR__) . '/uploads/invoices/Invoice-' . $single_order['order_number'] . '.pdf';
       $wa_has_pdf = file_exists($wa_pdf_path);
-      $wa_recipient_phone = $wa_delivery_log['recipient_phone'] ?? (!empty($single_order['customer_phone']) ? format_phone_number_display($single_order['customer_phone']) : '');
+      $wa_recipient_phone = $wa_delivery_log['recipient_phone'] ?? ($single_order['customer_phone'] ?? '');
       ?>
       <div class="bg-white p-4 rounded-3 border mb-4 no-print shadow-sm">
         <div class="d-flex align-items-center justify-content-between mb-3 border-bottom pb-2">

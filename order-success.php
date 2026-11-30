@@ -217,6 +217,7 @@ function render_customer_tax_invoice_block($order, $order_items, $logos, $order_
         $itmQty = (int)$itm['quantity'];
         $itmPpb = !empty($itm['pieces_per_bundle']) ? (int)$itm['pieces_per_bundle'] : get_product_pieces_per_bundle($itm['product_id'], $itm['ruling_type'] ?? '', null);
         $itmTotalPieces = !empty($itm['total_pieces']) ? (int)$itm['total_pieces'] : ($itmIsBundle ? ($itmQty * $itmPpb) : $itmQty);
+        $itmSinglePiecePrice = (float)$itm['price'] / ($itmIsBundle ? max(1, $itmPpb) : 1);
       ?>
         <tr>
           <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; color: #64748B; font-weight: 600; vertical-align: middle;"><?php echo $p_sn++; ?></td>
@@ -244,7 +245,7 @@ function render_customer_tax_invoice_block($order, $order_items, $logos, $order_
           <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; vertical-align: middle; font-weight: 700; color: #0F172A; font-size: 0.88rem; background: #F8FAFC;">
             <?php echo $itmTotalPieces; ?> Pcs
           </td>
-          <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: right; vertical-align: middle;"><?php echo format_price($itm['price']); ?></td>
+          <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: right; vertical-align: middle;"><?php echo format_price($itmSinglePiecePrice); ?></td>
           <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: right; font-weight: 700; color: #17243A; vertical-align: middle;"><?php echo format_price($itm['total_price']); ?></td>
         </tr>
       <?php endforeach; ?>
@@ -898,6 +899,7 @@ require_once __DIR__ . '/includes/header.php';
               $qty = (int)$item['quantity'];
               $ppb = !empty($item['pieces_per_bundle']) ? (int)$item['pieces_per_bundle'] : get_product_pieces_per_bundle($item['product_id'], $item['ruling_type'] ?? '', null);
               $totalPieces = !empty($item['total_pieces']) ? (int)$item['total_pieces'] : ($isBundle ? ($qty * $ppb) : $qty);
+              $singlePiecePrice = (float)$item['price'] / ($isBundle ? max(1, $ppb) : 1);
             ?>
               <tr>
                 <td>
@@ -934,7 +936,7 @@ require_once __DIR__ . '/includes/header.php';
                     <?php echo $totalPieces; ?> Pieces
                   </span>
                 </td>
-                <td class="text-end fw-semibold text-navy"><?php echo format_price($item['price']); ?></td>
+                <td class="text-end fw-semibold text-navy"><?php echo format_price($singlePiecePrice); ?></td>
                 <td class="text-end fw-bold text-navy fs-6"><?php echo format_price($item['total_price']); ?></td>
               </tr>
             <?php endforeach; ?>
