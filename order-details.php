@@ -27,6 +27,7 @@ if (!$order) {
 $stmt_items = $db->prepare("SELECT * FROM order_items WHERE order_id = ?");
 $stmt_items->execute([$order['id']]);
 $items = $stmt_items->fetchAll();
+$order_gst = get_order_gst_summary($order, $items);
 
 $logos = get_active_logos();
 
@@ -41,8 +42,17 @@ if (!file_exists($sigPath) || !is_file($sigPath)) {
     $sigPath = __DIR__ . '/uploads/signature_jpg.webp';
 }
 if (file_exists($sigPath) && is_file($sigPath)) {
-    $sigMime = mime_content_type($sigPath) ?: 'image/png';
-    $signatureSrc = 'data:' . $sigMime . ';base64,' . base64_encode(file_get_contents($sigPath));
+    $sigMimeByExtension = [
+        'webp' => 'image/webp',
+        'png' => 'image/png',
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+    ];
+    $sigMime = $sigMimeByExtension[strtolower(pathinfo($sigPath, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
+    $signatureData = file_get_contents($sigPath);
+    $signatureSrc = $signatureData !== false
+        ? 'data:' . $sigMime . ';base64,' . base64_encode($signatureData)
+        : 'assets/images/signature.webp';
 } else {
     $signatureSrc = 'assets/images/signature.webp';
 }
@@ -51,6 +61,148 @@ require_once __DIR__ . '/includes/header.php';
 ?>
 
 <style>
+.order-details-page .order-details-card {
+  border-color: #E2E8F0 !important;
+  box-shadow: 0 6px 20px rgba(23, 36, 58, 0.06);
+}
+
+.order-details-page .order-section-title {
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+}
+
+.order-details-page .order-item-card {
+  background: #FFFEFC;
+  border: 1px solid #E8E2D6;
+  border-radius: 14px;
+  padding: 1.25rem;
+}
+
+.order-details-page .order-item-card + .order-item-card {
+  margin-top: 1rem;
+}
+
+.order-details-page .order-item-name {
+  font-size: 1.05rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.order-details-page .order-item-stat {
+  height: 100%;
+  padding: 0.75rem;
+  background: #F7F8FA;
+  border: 1px solid #E8ECF1;
+  border-radius: 10px;
+}
+
+.order-details-page .order-item-stat-label {
+  display: block;
+  color: #64748B;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.25rem;
+  text-transform: uppercase;
+}
+
+.order-details-page .order-item-stat-value {
+  color: #17243A;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.order-details-page .order-summary-card {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 1.25rem;
+}
+
+.order-details-page .order-summary-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid #E5EAF0;
+  font-size: 0.9rem;
+}
+
+.order-details-page .order-summary-row:last-child {
+  border-bottom: 0;
+}
+
+.order-details-page .order-summary-value {
+  flex-shrink: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.order-details-page .order-grand-total {
+  margin-top: 0.35rem;
+  padding-top: 0.9rem;
+  border-top: 2px solid #D9E0E8;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.order-details-page .order-status-panel {
+  padding: 1.1rem;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+}
+
+.order-details-page .order-sidebar .small.text-dark {
+  line-height: 1.65;
+}
+
+.order-details-page .order-sidebar .delivery-address {
+  line-height: 1.65;
+}
+
+.order-details-page .delivery-address {
+  overflow-wrap: anywhere;
+}
+
+.order-details-page .order-actions {
+  margin-bottom: 1.5rem !important;
+}
+
+@media (min-width: 992px) {
+  .order-details-page .order-sidebar {
+    padding-left: 0.5rem;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .order-details-page {
+    padding-right: 12px !important;
+    padding-left: 12px !important;
+  }
+
+  .order-details-page .order-details-card {
+    padding: 1rem !important;
+  }
+
+  .order-details-page .order-item-card,
+  .order-details-page .order-summary-card {
+    padding: 1rem;
+  }
+
+  .order-details-page .order-actions > * {
+    flex: 1 1 auto;
+  }
+
+  .order-details-page .order-item-name {
+    font-size: 1rem;
+  }
+
+  .order-details-page .order-summary-row {
+    font-size: 0.84rem;
+  }
+}
+
 @media print {
   body {
     background: #FFFFFF !important;
@@ -89,12 +241,13 @@ require_once __DIR__ . '/includes/header.php';
     display: none !important;
   }
 }
+
 </style>
 
-<div class="container section-padding py-4 screen-only-page-content">
+<div class="container section-padding py-4 screen-only-page-content order-details-page">
   <?php echo render_page_navigation('Order #' . $order['order_number'], ['My Orders' => 'orders.php', 'Order Details' => '']); ?>
   
-  <div class="d-flex justify-content-end align-items-center gap-2 mb-4 no-print flex-wrap">
+  <div class="d-flex justify-content-end align-items-center gap-2 mb-4 no-print flex-wrap order-actions">
     <?php 
     $order_qr_link = get_order_tracking_url($order['order_number']);
     $order_qr_image = generate_qr_code_image_url($order_qr_link, 150);
@@ -115,93 +268,127 @@ require_once __DIR__ . '/includes/header.php';
 
   <div class="row g-4">
     <div class="col-lg-8">
-      <div class="bg-white p-4 rounded-3 border mb-4">
-        <h5 class="fw-bold text-navy mb-3">Order Items</h5>
-        <div class="table-responsive">
-          <table class="table align-middle">
-            <thead>
-              <tr class="table-light">
-                <th>Product &amp; Variety</th>
-                <th class="text-center" style="width: 100px;">Code</th>
-                <th class="text-center" style="width: 95px;">Pcs / Bdl</th>
-                <th class="text-center" style="width: 95px;">Qty</th>
-                <th class="text-center" style="width: 105px;">Total Pieces</th>
-                <th class="text-end" style="width: 95px;">Price</th>
-                <th class="text-end" style="width: 110px;">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php foreach ($items as $item): 
-                $vInfo = parse_variety_info($item['ruling_type'] ?? '');
-                $itemCode = !empty($item['product_code']) ? $item['product_code'] : get_variant_product_code($item['product_id'], $item['ruling_type'] ?? '');
-                $isBundle = (stripos($vInfo['order_type'] ?? '', 'Bundle') !== false) || (stripos($item['ruling_type'] ?? '', 'Bundle') !== false);
-                $qty = (int)$item['quantity'];
-                $ppb = !empty($item['pieces_per_bundle']) ? (int)$item['pieces_per_bundle'] : get_product_pieces_per_bundle($item['product_id'], $item['ruling_type'] ?? '', null);
-                $totalPieces = !empty($item['total_pieces']) ? (int)$item['total_pieces'] : ($isBundle ? ($qty * $ppb) : $qty);
-              ?>
-                <tr>
-                  <td>
-                    <div class="fw-bold text-navy"><?php echo htmlspecialchars($item['product_name']); ?></div>
-                    <div class="small text-dark mt-0.5">
-                      <?php if (!empty($vInfo['page_count'])): ?>
-                        <span class="fw-bold text-navy me-1"><?php echo htmlspecialchars($vInfo['page_count']); ?></span>
-                      <?php endif; ?>
-                      <span class="badge" style="background-color: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; font-weight: 700; font-size: 0.75rem; padding: 4px 8px;">Variety: <?php echo htmlspecialchars($vInfo['variety']); ?></span>
-                      <?php if (!empty($vInfo['order_type'])): ?>
-                        <span class="badge ms-1" style="background-color: #E0F2FE; color: #0369A1; border: 1px solid #38BDF8; font-weight: 700; font-size: 0.75rem; padding: 4px 8px;"><?php echo htmlspecialchars($vInfo['order_type']); ?></span>
-                      <?php endif; ?>
-                    </div>
-                  </td>
-                  <td class="text-center font-monospace small fw-bold text-navy"><?php echo htmlspecialchars($itemCode ?: '-'); ?></td>
-                  <td class="text-center small text-muted"><?php echo $isBundle ? ($ppb . ' Pcs') : '1 (Loose)'; ?></td>
-                  <td class="text-center fw-bold text-navy"><?php echo $qty; ?></td>
-                  <td class="text-center fw-bold">
-                    <span class="badge <?php echo $isBundle ? 'bg-gold text-navy' : 'bg-light text-dark border'; ?> fs-7">
-                      <?php echo $totalPieces; ?> Pcs
-                    </span>
-                  </td>
-                  <td class="text-end fw-bold text-navy"><?php echo format_price($item['price']); ?></td>
-                  <td class="text-end fw-bold text-navy"><?php echo format_price($item['total_price']); ?></td>
-                </tr>
-              <?php endforeach; ?>
-            </tbody>
-            <tfoot>
-              <?php $order_gst = get_order_gst_summary($order, $items); ?>
-              <tr><td colspan="6" class="text-end fw-bold text-navy small">Taxable Amount:</td><td class="text-end fw-bold text-navy"><?php echo format_price($order_gst['taxable_amount']); ?></td></tr>
-              <?php if ($order['discount'] > 0): ?>
-                <tr><td colspan="6" class="text-end text-success fw-bold small">Discount:</td><td class="text-end text-success fw-bold">-<?php echo format_price($order['discount']); ?></td></tr>
-              <?php endif; ?>
-              <?php if (!empty($order_gst['has_multiple_rates'])): ?>
-                <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
-                  <tr>
-                    <td colspan="6" class="text-end text-muted small"><?php echo htmlspecialchars($r['rate_label']); ?>:</td>
-                    <td class="text-end text-muted"><?php echo format_price($r['gst_amount']); ?></td>
-                  </tr>
-                <?php endforeach; ?>
-                <tr>
-                  <td colspan="6" class="text-end fw-semibold text-navy small">Total GST:</td>
-                  <td class="text-end fw-semibold text-navy"><?php echo format_price($order_gst['total_gst']); ?></td>
-                </tr>
-              <?php else: ?>
-                <?php $single_rate = !empty($order_gst['rates_breakdown']) ? reset($order_gst['rates_breakdown']) : null; ?>
-                <tr><td colspan="6" class="text-end text-muted small">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%):</td><td class="text-end text-muted"><?php echo format_price($order_gst['cgst']); ?></td></tr>
-                <tr><td colspan="6" class="text-end text-muted small">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%):</td><td class="text-end text-muted"><?php echo format_price($order_gst['sgst']); ?></td></tr>
-                <tr><td colspan="6" class="text-end fw-semibold text-navy small">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%):</td><td class="text-end fw-semibold text-navy"><?php echo format_price($order_gst['total_gst']); ?></td></tr>
-              <?php endif; ?>
-              <?php if ($order['delivery_fee'] > 0): ?>
-              <tr><td colspan="6" class="text-end fw-bold text-navy small">Delivery Fee:</td><td class="text-end fw-bold text-navy"><?php echo format_price($order['delivery_fee']); ?></td></tr>
-              <?php endif; ?>
-              <tr class="fs-5 fw-bold"><td colspan="6" class="text-end text-navy">Grand Total:</td><td class="text-end text-gold"><?php echo format_price($order['grand_total']); ?></td></tr>
-            </tfoot>
-          </table>
+      <div class="bg-white p-4 rounded-3 border mb-4 order-details-card">
+        <div class="d-flex justify-content-between align-items-center gap-3 mb-4">
+          <div>
+            <h5 class="order-section-title fw-bold text-navy mb-1">Order Items</h5>
+            <div class="small text-muted"><?php echo count($items); ?> item<?php echo count($items) === 1 ? '' : 's'; ?> in this order</div>
+          </div>
+          <i class="bi bi-bag-check fs-3 text-gold" aria-hidden="true"></i>
+        </div>
+
+        <?php if (empty($items)): ?>
+          <div class="text-center text-muted py-4">No items are currently listed for this order.</div>
+        <?php endif; ?>
+
+        <?php foreach ($items as $item):
+          $vInfo = parse_variety_info($item['ruling_type'] ?? '');
+          $itemCode = !empty($item['product_code']) ? $item['product_code'] : get_variant_product_code($item['product_id'], $item['ruling_type'] ?? '');
+          $isBundle = (stripos($vInfo['order_type'] ?? '', 'Bundle') !== false) || (stripos($item['ruling_type'] ?? '', 'Bundle') !== false);
+          $qty = (int)$item['quantity'];
+          $ppb = !empty($item['pieces_per_bundle']) ? (int)$item['pieces_per_bundle'] : get_product_pieces_per_bundle($item['product_id'], $item['ruling_type'] ?? '', null);
+          $totalPieces = !empty($item['total_pieces']) ? (int)$item['total_pieces'] : ($isBundle ? ($qty * $ppb) : $qty);
+        ?>
+          <article class="order-item-card">
+            <div class="row g-3 align-items-start">
+              <div class="col-md-8">
+                <h6 class="order-item-name fw-bold text-navy mb-2"><?php echo htmlspecialchars($item['product_name']); ?></h6>
+                <div class="d-flex flex-wrap gap-2">
+                  <?php if (!empty($vInfo['page_count'])): ?>
+                    <span class="badge bg-light text-navy border"><?php echo htmlspecialchars($vInfo['page_count']); ?></span>
+                  <?php endif; ?>
+                  <span class="badge bg-gold-subtle text-navy border">Variety: <?php echo htmlspecialchars($vInfo['variety']); ?></span>
+                  <?php if (!empty($vInfo['order_type'])): ?>
+                    <span class="badge bg-info-subtle text-primary border"><?php echo htmlspecialchars($vInfo['order_type']); ?></span>
+                  <?php endif; ?>
+                </div>
+                <div class="small text-muted mt-2">Product code: <span class="font-monospace fw-semibold text-navy"><?php echo htmlspecialchars($itemCode ?: '-'); ?></span></div>
+              </div>
+              <div class="col-md-4 text-md-end">
+                <div class="small text-muted">Line total</div>
+                <div class="fs-5 fw-bold text-navy"><?php echo format_price($item['total_price']); ?></div>
+                <div class="small text-muted mt-1">Unit price: <?php echo format_price($item['price']); ?></div>
+              </div>
+            </div>
+            <div class="row g-2 mt-2">
+              <div class="col-12 col-sm-4">
+                <div class="order-item-stat">
+                  <span class="order-item-stat-label">Pack size</span>
+                  <span class="order-item-stat-value"><?php echo $isBundle ? ($ppb . ' Pcs') : 'Loose'; ?></span>
+                </div>
+              </div>
+              <div class="col-12 col-sm-4">
+                <div class="order-item-stat">
+                  <span class="order-item-stat-label">Quantity</span>
+                  <span class="order-item-stat-value"><?php echo $qty; ?></span>
+                </div>
+              </div>
+              <div class="col-12 col-sm-4">
+                <div class="order-item-stat">
+                  <span class="order-item-stat-label">Total pieces</span>
+                  <span class="order-item-stat-value"><?php echo $totalPieces; ?></span>
+                </div>
+              </div>
+            </div>
+          </article>
+        <?php endforeach; ?>
+
+        <div class="order-summary-card mt-4">
+          <h6 class="fw-bold text-navy mb-2">Price Summary</h6>
+          <div class="order-summary-row">
+            <span>Taxable Amount</span>
+            <span class="order-summary-value"><?php echo format_price($order_gst['taxable_amount']); ?></span>
+          </div>
+          <?php if ($order['discount'] > 0): ?>
+            <div class="order-summary-row text-success">
+              <span>Discount</span>
+              <span class="order-summary-value">-<?php echo format_price($order['discount']); ?></span>
+            </div>
+          <?php endif; ?>
+          <?php if (!empty($order_gst['has_multiple_rates'])): ?>
+            <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
+              <div class="order-summary-row text-muted">
+                <span><?php echo htmlspecialchars($r['rate_label']); ?></span>
+                <span class="order-summary-value"><?php echo format_price($r['gst_amount']); ?></span>
+              </div>
+            <?php endforeach; ?>
+            <div class="order-summary-row fw-semibold">
+              <span>Total GST</span>
+              <span class="order-summary-value"><?php echo format_price($order_gst['total_gst']); ?></span>
+            </div>
+          <?php else: ?>
+            <?php $single_rate = !empty($order_gst['rates_breakdown']) ? reset($order_gst['rates_breakdown']) : null; ?>
+            <div class="order-summary-row text-muted">
+              <span>CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%)</span>
+              <span class="order-summary-value"><?php echo format_price($order_gst['cgst']); ?></span>
+            </div>
+            <div class="order-summary-row text-muted">
+              <span>SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%)</span>
+              <span class="order-summary-value"><?php echo format_price($order_gst['sgst']); ?></span>
+            </div>
+            <div class="order-summary-row fw-semibold">
+              <span>Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%)</span>
+              <span class="order-summary-value"><?php echo format_price($order_gst['total_gst']); ?></span>
+            </div>
+          <?php endif; ?>
+          <?php if ($order['delivery_fee'] > 0): ?>
+            <div class="order-summary-row">
+              <span>Delivery Fee</span>
+              <span class="order-summary-value"><?php echo format_price($order['delivery_fee']); ?></span>
+            </div>
+          <?php endif; ?>
+          <div class="order-summary-row order-grand-total">
+            <span>Grand Total</span>
+            <span class="order-summary-value text-gold"><?php echo format_price($order['grand_total']); ?></span>
+          </div>
         </div>
       </div>
     </div>
 
-    <div class="col-lg-4">
-      <div class="bg-white p-4 rounded-3 border mb-4 shadow-sm">
+    <div class="col-lg-4 order-sidebar">
+      <div class="bg-white p-4 rounded-3 border mb-4 shadow-sm order-details-card">
         <h5 class="fw-bold text-navy mb-3"><i class="bi bi-clock-history text-gold me-1.5"></i> Order Status</h5>
-        <div class="p-3.5 bg-light rounded-3 border text-center mb-0">
+        <div class="order-status-panel text-center">
           <div class="mb-2">
             <?php echo render_order_status_badge($order['order_status']); ?>
           </div>
@@ -227,7 +414,7 @@ require_once __DIR__ . '/includes/header.php';
       ?>
 
       <?php if ($has_transport): ?>
-        <div class="bg-white p-4 rounded-3 border shadow-sm mb-4">
+        <div class="bg-white p-4 rounded-3 border shadow-sm mb-4 order-details-card">
           <h5 class="fw-bold text-navy mb-3"><i class="bi bi-truck text-gold me-1.5"></i> Transport / Parcel Details</h5>
           <div class="p-3 bg-light rounded border small text-dark">
             <div class="row g-2">
@@ -263,7 +450,7 @@ require_once __DIR__ . '/includes/header.php';
         </div>
       <?php endif; ?>
 
-      <div class="bg-white p-4 rounded-3 border shadow-sm">
+      <div class="bg-white p-4 rounded-3 border shadow-sm order-details-card">
         <h5 class="fw-bold text-navy mb-3"><i class="bi bi-geo-alt-fill text-gold me-1.5"></i> Delivery Information</h5>
         <div class="small text-dark">
           <strong class="d-block text-navy fs-6 mb-2"><?php echo htmlspecialchars($order['customer_name']); ?></strong>
@@ -285,7 +472,7 @@ require_once __DIR__ . '/includes/header.php';
             <i class="bi bi-receipt text-gold me-2"></i>
             GST: <?php echo !empty($order['gst_number']) ? '<span class="badge bg-gold text-navy px-2 py-0.5">' . htmlspecialchars($order['gst_number']) . '</span>' : '<span class="text-muted fst-italic">Not Provided</span>'; ?>
           </div>
-          <div class="p-3 bg-light rounded border border-secondary border-opacity-25 mt-2">
+          <div class="p-3 bg-light rounded border border-secondary border-opacity-25 mt-2 delivery-address">
             <div class="fw-bold text-navy mb-1"><i class="bi bi-building me-1 text-gold"></i> Shipping Address</div>
             <div class="text-dark fw-medium"><?php echo htmlspecialchars($order['shipping_address']); ?></div>
             <?php if (!empty($order['address_line2'])): ?>

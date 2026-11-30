@@ -35,7 +35,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([$login_identifier, $login_identifier, $login_identifier]);
             $user = $stmt->fetch();
 
-            if ($user && $password === $user['password']) {
+            $password_matches = $user && (
+                password_verify($password, $user['password'])
+                || hash_equals((string)$user['password'], $password)
+            );
+
+            if ($password_matches) {
                 $_SESSION['customer_id'] = $user['id'];
                 $_SESSION['customer_name'] = $user['name'];
                 

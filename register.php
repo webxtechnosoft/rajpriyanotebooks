@@ -54,12 +54,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($phone_exists) {
             $error = "An account with this mobile number already exists. Please sign in.";
         } else {
-            $distToUse = !empty($district) ? $district : $city;
-            $customer_code = generate_next_customer_code($distToUse, $name, $customer_type);
+            $customer_code = generate_next_customer_code($city, $name, $customer_type);
             $qr_code = generate_qr_code_image_url(get_customer_tracking_url($customer_code), 200);
 
+            $hashed_password = password_hash($password, PASSWORD_DEFAULT);
             $stmt = $db->prepare("INSERT INTO users (customer_code, qr_code, name, email, phone, city, district, customer_type, password, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
-            $stmt->execute([$customer_code, $qr_code, $name, $email, $phone, $city, $district ?: $city, $customer_type, $password]);
+            $stmt->execute([$customer_code, $qr_code, $name, $email, $phone, $city, $district ?: $city, $customer_type, $hashed_password]);
             $user_id = $db->lastInsertId();
 
             $_SESSION['customer_id'] = $user_id;
@@ -628,11 +628,11 @@ $logos = get_active_logos();
           </div>
         </div>
 
-        <!-- District (Used for Customer ID Prefix) -->
+        <!-- Optional District -->
         <div class="form-group-wrap">
           <div class="d-flex justify-content-between align-items-center mb-1">
             <label class="form-label-custom mb-0" for="regDistrict">District</label>
-            <span class="text-muted small" style="font-size: 0.725rem;">Used for Customer ID</span>
+            <span class="text-muted small" style="font-size: 0.725rem;">Optional</span>
           </div>
           <div class="input-icon-group">
             <i class="bi bi-buildings input-icon-left"></i>
@@ -644,7 +644,7 @@ $logos = get_active_logos();
                    placeholder="e.g. Chennai, Salem, Madurai, Tirunelveli" 
                    value="<?php echo isset($_POST['district']) ? htmlspecialchars($_POST['district']) : ''; ?>">
           </div>
-          <div class="text-muted mt-1" style="font-size: 0.725rem;">Optional. If left blank, City/Town will be used.</div>
+          <div class="text-muted mt-1" style="font-size: 0.725rem;">Optional. Customer ID uses the City / Town field.</div>
         </div>
 
         <!-- City / Town -->
@@ -661,6 +661,7 @@ $logos = get_active_logos();
                    placeholder="e.g. Ambur, Chennai, Tirunelveli, Coimbatore" 
                    value="<?php echo isset($_POST['city']) ? htmlspecialchars($_POST['city']) : ''; ?>">
           </div>
+          <div class="text-muted mt-1" style="font-size: 0.725rem;">The first 3 letters of your City / Town are used in your Customer ID.</div>
         </div>
 
         <!-- Email Address (Optional) -->

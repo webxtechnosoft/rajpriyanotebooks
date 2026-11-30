@@ -32,35 +32,39 @@ echo "--- TEST 1: Customer ID Format & Customer Type Mapping ---\n";
 
 $testData = [
     [
-        'district' => 'Madurai',
+        'city' => 'Ambur',
+        'district' => 'Vellore',
         'name'     => 'Babu Husain',
         'type'     => 'Wholesaler',
-        'expected_prefix' => 'MAD-BAB-WHO-'
+        'expected_prefix' => 'AMB-BAB-WHO-'
     ],
     [
-        'district' => 'Tirunelveli',
+        'city' => 'Chennai',
+        'district' => 'Kancheepuram',
         'name'     => 'Rajesh',
         'type'     => 'Distributor',
-        'expected_prefix' => 'TIR-RAJ-DIS-'
+        'expected_prefix' => 'CHE-RAJ-DIS-'
     ],
     [
-        'district' => 'Thoothukudi',
+        'city' => 'Thoothukudi',
+        'district' => 'Tirunelveli',
         'name'     => 'Kumar',
         'type'     => 'Retailer',
         'expected_prefix' => 'THO-KUM-RET-'
     ],
     [
+        'city' => 'Erode',
         'district' => 'Salem',
         'name'     => 'Anand',
         'type'     => 'Other',
-        'expected_prefix' => 'SAL-ANA-OTH-'
+        'expected_prefix' => 'ERO-ANA-OTH-'
     ],
 ];
 
 $createdUserIds = [];
 
 foreach ($testData as $td) {
-    $code = generate_next_customer_code($td['district'], $td['name'], $td['type']);
+    $code = generate_next_customer_code($td['city'], $td['name'], $td['type']);
     $shortCode = get_customer_type_short_code($td['type']);
     
     assertTest(
@@ -83,7 +87,7 @@ foreach ($testData as $td) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'testpass123', 'active')
     ");
     $stmt->execute([
-        $code, $qr, $td['name'], $dummyEmail, $dummyPhone, $td['district'], $td['district'], $td['type']
+        $code, $qr, $td['name'], $dummyEmail, $dummyPhone, $td['city'], $td['district'], $td['type']
     ]);
     $userId = (int)$db->lastInsertId();
     $createdUserIds[$td['type']] = [
@@ -144,6 +148,10 @@ $updatedUser = get_customer_by_code($newRegenCode);
 assertTest(
     $updatedUser['customer_type'] === 'Distributor',
     "Customer type updated to 'Distributor'"
+);
+assertTest(
+    $updatedUser['city'] === 'Chennai',
+    "Customer Town/City is updated during Customer ID regeneration"
 );
 
 // 3c. Backwards compatibility: resolving customer using their OLD ID

@@ -131,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $_SESSION['customer_name'] = $name;
 
         if ($regenerate_id) {
-            $newCode = regenerate_customer_code($customer_id, $district ?: $city, $name, $customer_type);
+            $newCode = regenerate_customer_code($customer_id, $city, $name, $customer_type);
             set_flash('success', "Your profile has been updated and Customer ID was regenerated to {$newCode}. Order history preserved.");
         } else {
             set_flash('success', 'Your profile and address details have been updated successfully.');
@@ -195,7 +195,7 @@ require_once __DIR__ . '/includes/header.php';
             <a href="<?php echo htmlspecialchars($custQrImg); ?>" download="QR-<?php echo htmlspecialchars($custCode); ?>.png" target="_blank" class="btn btn-outline-secondary btn-sm mt-2 w-100 fw-semibold" style="font-size: 0.75rem;">
               <i class="bi bi-download me-1"></i> Download QR PNG
             </a>
-            <form action="account.php" method="POST" onsubmit="return confirm('Regenerate your unique Customer ID based on your latest Name, District, and Customer Type? Historical orders and invoices will remain intact.');" class="mt-2">
+            <form action="account.php" method="POST" onsubmit="return confirm('Regenerate your unique Customer ID based on your latest Town/City, Name, and Customer Type? Historical orders and invoices will remain intact.');" class="mt-2">
               <input type="hidden" name="action" value="regenerate_id">
               <button type="submit" class="btn btn-outline-gold btn-sm w-100 fw-semibold" style="font-size: 0.75rem;" title="Regenerate Customer ID matching current details">
                 <i class="bi bi-arrow-repeat me-1"></i> Regenerate Customer ID
@@ -205,6 +205,7 @@ require_once __DIR__ . '/includes/header.php';
         </div>
         <div class="list-group list-group-flush">
           <a href="account.php" class="list-group-item list-group-item-action fw-semibold text-warning"><i class="bi bi-person me-2"></i> Account Dashboard</a>
+          <a href="change-password.php" class="list-group-item list-group-item-action"><i class="bi bi-key me-2"></i> Change Password</a>
           <a href="orders.php" class="list-group-item list-group-item-action"><i class="bi bi-bag me-2"></i> My Orders</a>
           <?php $acc_pending_quotations = get_customer_pending_quotation_count($customer['id']); ?>
           <a href="quotations.php" class="list-group-item list-group-item-action">
@@ -457,11 +458,11 @@ require_once __DIR__ . '/includes/header.php';
                 <div class="form-check">
                   <input class="form-check-input" type="checkbox" name="regenerate_id" value="1" id="accountRegenerateId">
                   <label class="form-check-label fw-semibold text-navy small" for="accountRegenerateId">
-                    <i class="bi bi-arrow-repeat text-gold me-1"></i> Update / Regenerate Customer ID to reflect changes in Name, District, or Customer Type
+                    <i class="bi bi-arrow-repeat text-gold me-1"></i> Update / Regenerate Customer ID to reflect changes in Town/City, Name, or Customer Type
                   </label>
                 </div>
                 <div class="small text-muted ps-4 mt-1">
-                  Leave unchecked to keep your current Customer ID (<strong><?php echo htmlspecialchars($customer['customer_code'] ?? ''); ?></strong>). If checked, your Customer ID will be updated based on your latest Name, District, and Customer Type, while keeping all previous orders, invoices, and QR codes permanently linked.
+                  Leave unchecked to keep your current Customer ID (<strong><?php echo htmlspecialchars($customer['customer_code'] ?? ''); ?></strong>). If checked, your Customer ID will be updated based on your latest Town/City, Name, and Customer Type, while keeping all previous orders, invoices, and QR codes permanently linked.
                 </div>
               </div>
             </div>

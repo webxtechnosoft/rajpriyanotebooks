@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         ]);
 
         if ($regenerate_id) {
-            $newCode = regenerate_customer_code($cust_id, $district ?: $city, $name, $customer_type);
+            $newCode = regenerate_customer_code($cust_id, $city, $name, $customer_type);
             set_flash('success', "Customer details updated and Customer ID safely regenerated to {$newCode}. Order history preserved.");
             $redirect = 'customers.php?view=' . urlencode($newCode);
             header("Location: " . $redirect);
@@ -203,7 +203,7 @@ require_once __DIR__ . '/includes/admin_header.php';
       <button type="button" class="btn btn-outline-primary btn-sm px-2.5 fw-bold" data-bs-toggle="modal" data-bs-target="#editCustomerModal" title="Edit Customer Contact & Address Details">
         <i class="bi bi-pencil-square me-1"></i> Edit Profile
       </button>
-      <a href="customers.php?action=regenerate_id&id=<?php echo $customer_detail['id']; ?>" class="btn btn-outline-warning text-dark btn-sm px-2.5 fw-bold" onclick="return confirm('Regenerate Customer ID based on updated Name, District, and Customer Type? Historical orders and invoices remain permanently preserved.');" title="Regenerate Customer ID matching current details">
+      <a href="customers.php?action=regenerate_id&id=<?php echo $customer_detail['id']; ?>" class="btn btn-outline-warning text-dark btn-sm px-2.5 fw-bold" onclick="return confirm('Regenerate Customer ID based on updated Town/City, Name, and Customer Type? Historical orders and invoices remain permanently preserved.');" title="Regenerate Customer ID matching current details">
         <i class="bi bi-arrow-repeat me-1"></i> Regenerate ID
       </a>
       <a href="customers.php?action=toggle&id=<?php echo $customer_detail['id']; ?>&view=<?php echo urlencode($customer_detail['customer_code']); ?>" class="btn btn-sm <?php echo ($customer_detail['status']==='active') ? 'btn-outline-danger' : 'btn-outline-success'; ?>">
@@ -660,7 +660,7 @@ require_once __DIR__ . '/includes/admin_header.php';
                 <div class="form-check p-3 bg-white rounded-3 border">
                   <input class="form-check-input" type="checkbox" name="regenerate_id" value="1" id="adminRegenerateId">
                   <label class="form-check-label small fw-bold text-navy" for="adminRegenerateId">
-                    <i class="bi bi-arrow-repeat text-gold me-1"></i> Regenerate Customer ID based on Name, District, & Customer Type
+                    <i class="bi bi-arrow-repeat text-gold me-1"></i> Regenerate Customer ID based on Town/City, Name, & Customer Type
                   </label>
                   <div class="text-muted small ps-4 mt-0.5">
                     Unchecked preserves current Customer ID (<strong><?php echo htmlspecialchars($customer_detail['customer_code'] ?? ''); ?></strong>). If checked, generates a new Customer ID matching these details while keeping all past orders and invoices permanently linked.

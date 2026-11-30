@@ -24,7 +24,82 @@ if (is_customer_logged_in()) {
 require_once __DIR__ . '/includes/header.php';
 ?>
 
-<div class="container section-padding py-4">
+<style>
+.orders-page {
+  padding-bottom: 3rem !important;
+}
+
+.orders-page .orders-card {
+  border-color: #E2E8F0 !important;
+  box-shadow: 0 6px 20px rgba(23, 36, 58, 0.06);
+}
+
+.orders-page .orders-table {
+  width: 100%;
+  min-width: 980px;
+  table-layout: fixed;
+  margin-bottom: 0;
+}
+
+.orders-page .orders-table th {
+  padding: 0.9rem 0.75rem;
+  color: #17243A;
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.orders-page .orders-table td {
+  padding: 0.85rem 0.75rem;
+  vertical-align: middle;
+}
+
+.orders-page .orders-table th:nth-child(5),
+.orders-page .orders-table td:nth-child(5),
+.orders-page .orders-table th:nth-child(6),
+.orders-page .orders-table td:nth-child(6),
+.orders-page .orders-table th:nth-child(7) {
+  text-align: center;
+}
+
+.orders-page .orders-table td:nth-child(1),
+.orders-page .orders-table td:nth-child(2),
+.orders-page .orders-table td:nth-child(4),
+.orders-page .orders-table td:nth-child(5) {
+  white-space: nowrap;
+}
+
+.orders-page .orders-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.orders-page .orders-actions .btn {
+  white-space: nowrap;
+}
+
+.orders-page .orders-actions .orders-track-button {
+  width: 2.15rem;
+  height: 2.15rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+@media (min-width: 1200px) {
+  .orders-page .orders-table {
+    min-width: 0;
+  }
+}
+</style>
+
+<div class="container section-padding py-4 orders-page">
   <?php 
   $breadcrumb_crumbs = is_admin_logged_in() 
       ? ['Admin Dashboard' => 'admin/index.php', 'Orders' => ''] 
@@ -67,18 +142,27 @@ require_once __DIR__ . '/includes/header.php';
       </div>
     <?php endif; ?>
   <?php else: ?>
-    <div class="bg-white p-4 rounded-3 border">
+    <div class="bg-white p-3 p-md-4 rounded-3 border orders-card">
       <div class="table-responsive">
-        <table class="table align-middle">
+        <table class="table align-middle orders-table">
+          <colgroup>
+            <col style="width: 18%;">
+            <col style="width: 15%;">
+            <col style="width: 11%;">
+            <col style="width: 14%;">
+            <col style="width: 11%;">
+            <col style="width: 12%;">
+            <col style="width: 19%;">
+          </colgroup>
           <thead>
             <tr class="table-light">
-              <th>Order Number</th>
-              <th>Date</th>
-              <th>Customer</th>
-              <th>Payment</th>
-              <th>Amount</th>
-              <th>Order Status</th>
-              <th>Action</th>
+              <th scope="col">Order Number</th>
+              <th scope="col">Date</th>
+              <th scope="col">Customer</th>
+              <th scope="col">Payment</th>
+              <th scope="col">Amount</th>
+              <th scope="col">Order Status</th>
+              <th scope="col">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -93,7 +177,7 @@ require_once __DIR__ . '/includes/header.php';
                   <?php echo render_order_status_badge($ord['order_status']); ?>
                 </td>
                 <td>
-                  <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                  <div class="orders-actions">
                     <a href="order-details.php?id=<?php echo $ord['id']; ?>" class="btn btn-outline-gold btn-sm">View Details</a>
                     <?php 
                     $ord_q = get_order_quotation($ord['id']);
@@ -103,7 +187,7 @@ require_once __DIR__ . '/includes/header.php';
                         <i class="bi bi-file-earmark-text me-1"></i> Quotation
                       </a>
                     <?php endif; ?>
-                    <a href="track_order.php?ord=<?php echo urlencode($ord['order_number']); ?>" target="_blank" class="btn btn-outline-secondary btn-sm px-2" title="Track Live Status & QR">
+                    <a href="track_order.php?ord=<?php echo urlencode($ord['order_number']); ?>" target="_blank" class="btn btn-outline-secondary btn-sm orders-track-button" title="Track Live Status & QR" aria-label="Track order <?php echo htmlspecialchars($ord['order_number']); ?>">
                       <i class="bi bi-qr-code"></i>
                     </a>
                   </div>

@@ -3540,32 +3540,32 @@ if (!function_exists('get_customer_type_short_code')) {
 if (!function_exists('generate_next_customer_code')) {
     /**
      * Generate unique Customer ID formatted as:
-     * [First 3 letters of District]-[First 3 letters of Customer Name]-[Customer Type Short Code]-[Sequential Number]
+     * [First 3 letters of Town/City]-[First 3 letters of Customer Name]-[Customer Type Short Code]-[Sequential Number]
      *
      * Examples:
-     * - District: Madurai, Name: Babu Husain, Type: Wholesaler -> MAD-BAB-WHO-0001
-     * - District: Tirunelveli, Name: Rajesh, Type: Distributor -> TIR-RAJ-DIS-0002
-     * - District: Thoothukudi, Name: Kumar, Type: Retailer     -> THO-KUM-RET-0003
+     * - Town/City: Madurai, Name: Babu Husain, Type: Wholesaler -> MAD-BAB-WHO-0001
+     * - Town/City: Tirunelveli, Name: Rajesh, Type: Distributor -> TIR-RAJ-DIS-0002
+     * - Town/City: Thoothukudi, Name: Kumar, Type: Retailer     -> THO-KUM-RET-0003
      *
      * Rules:
-     * - District code: First 3 alphabetic characters of district (or city fallback), uppercase, spaces/special chars removed.
+     * - Town/City code: First 3 alphabetic characters of the town/city, uppercase, spaces/special chars removed.
      * - Customer name code: First 3 alphabetic characters of customer name, uppercase, spaces/special chars removed.
      * - Customer type short code: WHO, DIS, RET, OTH.
      * - Sequential number: 4-digit zero-padded number (0001, 0002, ...).
      * - Concurrency-safe via MySQL GET_LOCK to prevent duplicate IDs.
      */
-    function generate_next_customer_code($district_or_city = '', $customer_name = '', $customer_type = 'Other') {
+    function generate_next_customer_code($town_or_city = '', $customer_name = '', $customer_type = 'Other') {
         $db = getDB();
 
-        // 1. Extract District Code (first 3 alphabetic letters uppercase)
-        $cleanDist = trim((string)$district_or_city);
-        $alphaDist = preg_replace('/[^a-zA-Z]/', '', $cleanDist);
-        if (strlen($alphaDist) >= 3) {
-            $districtCode = strtoupper(substr($alphaDist, 0, 3));
-        } elseif (strlen($alphaDist) > 0) {
-            $districtCode = str_pad(strtoupper($alphaDist), 3, 'X');
+        // 1. Extract Town/City Code (first 3 alphabetic letters uppercase)
+        $cleanTown = trim((string)$town_or_city);
+        $alphaTown = preg_replace('/[^a-zA-Z]/', '', $cleanTown);
+        if (strlen($alphaTown) >= 3) {
+            $townCode = strtoupper(substr($alphaTown, 0, 3));
+        } elseif (strlen($alphaTown) > 0) {
+            $townCode = str_pad(strtoupper($alphaTown), 3, 'X');
         } else {
-            $districtCode = 'CHE'; // Default fallback (e.g. Chennai)
+            $townCode = 'CHE'; // Default fallback (e.g. Chennai)
         }
 
         // 2. Extract Customer Name Code (first 3 alphabetic letters uppercase, removing spaces and special characters)
@@ -3582,7 +3582,7 @@ if (!function_exists('generate_next_customer_code')) {
         // 3. Customer Type Short Code (WHO, DIS, RET, OTH)
         $typeCode = get_customer_type_short_code($customer_type);
 
-        $prefix = "{$districtCode}-{$nameCode}-{$typeCode}-";
+        $prefix = "{$townCode}-{$nameCode}-{$typeCode}-";
 
         // 4. Concurrency-safe lock using MySQL GET_LOCK
         $lockAcquired = false;
@@ -3659,10 +3659,10 @@ if (!function_exists('generate_next_customer_code')) {
 
 if (!function_exists('regenerate_customer_code')) {
     /**
-     * Regenerate Customer ID for an existing customer based on updated name, district, or customer type.
+     * Regenerate Customer ID for an existing customer based on updated town/city, name, or customer type.
      * Preserves historical orders, invoices, and old QR code resolution safely.
      */
-    function regenerate_customer_code($user_id, $new_district = null, $new_name = null, $new_customer_type = null) {
+    function regenerate_customer_code($user_id, $new_city = null, $new_name = null, $new_customer_type = null) {
         $db = getDB();
         $stmt = $db->prepare("SELECT * FROM users WHERE id = ? LIMIT 1");
         $stmt->execute([(int)$user_id]);
@@ -3671,15 +3671,15 @@ if (!function_exists('regenerate_customer_code')) {
             return false;
         }
 
-        $dist = ($new_district !== null && trim($new_district) !== '') 
-            ? trim($new_district) 
-            : (!empty($customer['district']) ? $customer['district'] : (!empty($customer['city']) ? $customer['city'] : 'CHE'));
+        $city = ($new_city !== null && trim((string)$new_city) !== '')
+            ? trim((string)$new_city)
+            : (!empty($customer['city']) ? $customer['city'] : (!empty($customer['district']) ? $customer['district'] : 'CHE'));
         $name = ($new_name !== null && trim($new_name) !== '') ? trim($new_name) : $customer['name'];
         $type = ($new_customer_type !== null && is_valid_customer_type($new_customer_type)) 
             ? trim($new_customer_type) 
             : (!empty($customer['customer_type']) ? $customer['customer_type'] : 'Retailer');
 
-        $newCode = generate_next_customer_code($dist, $name, $type);
+        $newCode = generate_next_customer_code($city, $name, $type);
         $newQr = generate_qr_code_image_url(get_customer_tracking_url($newCode), 200);
 
         // Keep old customer_code in previous_customer_codes for backwards compatibility
@@ -3698,11 +3698,11 @@ if (!function_exists('regenerate_customer_code')) {
                 qr_code = ?,
                 previous_customer_codes = ?,
                 name = ?,
-                district = ?,
+                city = ?,
                 customer_type = ?
             WHERE id = ?
         ");
-        $stmt_up->execute([$newCode, $newQr, $prevStr, $name, $dist, $type, (int)$user_id]);
+        $stmt_up->execute([$newCode, $newQr, $prevStr, $name, $city, $type, (int)$user_id]);
 
         return $newCode;
     }
@@ -3764,8 +3764,8 @@ if (!function_exists('get_or_create_customer_id')) {
             $custTypeToUse = !empty($matchedUser['customer_type']) ? $matchedUser['customer_type'] : $customer_type;
 
             if (empty($customerCode)) {
-                $userDist = !empty($district) ? $district : (!empty($city) ? $city : (!empty($matchedUser['district']) ? $matchedUser['district'] : (!empty($matchedUser['city']) ? $matchedUser['city'] : 'CHE')));
-                $customerCode = generate_next_customer_code($userDist, $matchedUser['name'] ?: $name, $custTypeToUse);
+                $town = !empty($city) ? $city : (!empty($matchedUser['city']) ? $matchedUser['city'] : (!empty($district) ? $district : (!empty($matchedUser['district']) ? $matchedUser['district'] : 'CHE')));
+                $customerCode = generate_next_customer_code($town, $matchedUser['name'] ?: $name, $custTypeToUse);
                 $qrCode = generate_qr_code_image_url(get_customer_tracking_url($customerCode), 200);
                 $stmt_up = $db->prepare("UPDATE users SET customer_code = ?, qr_code = ?, customer_type = ? WHERE id = ?");
                 $stmt_up->execute([$customerCode, $qrCode, $custTypeToUse, $customerId]);
@@ -3805,8 +3805,8 @@ if (!function_exists('get_or_create_customer_id')) {
         }
 
         // Brand New Customer: generate unique Customer ID and save profile
-        $distToUse = !empty($district) ? $district : (!empty($city) ? $city : 'CHE');
-        $customerCode = generate_next_customer_code($distToUse, $name, $customer_type);
+        $town = !empty($city) ? $city : (!empty($district) ? $district : 'CHE');
+        $customerCode = generate_next_customer_code($town, $name, $customer_type);
         $qrCode = generate_qr_code_image_url(get_customer_tracking_url($customerCode), 200);
         $dummyPassword = password_hash(bin2hex(random_bytes(8)), PASSWORD_DEFAULT);
 
