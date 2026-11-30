@@ -83,10 +83,37 @@ $calc = calculate_quotation_totals($testItems, 200.00, 150.00);
 assertTest($calc['subtotal'] == 17766.00, "Raw subtotal correctly computed: {$calc['subtotal']} (Expected 17766.00)");
 assertTest($calc['discount'] == 200.00, "Discount preserved: {$calc['discount']}");
 assertTest($calc['delivery_fee'] == 150.00, "Delivery fee preserved: {$calc['delivery_fee']}");
-assertTest($calc['taxable_amount'] == 17566.00, "Net taxable amount correctly computed: {$calc['taxable_amount']} (Expected 17566.00)");
+assertTest(
+    $calc['grand_total'] == 17716.00,
+    "Grand total preserves GST-inclusive prices after discount and delivery: {$calc['grand_total']} (Expected 17716.00)"
+);
+assertTest(
+    round($calc['taxable_amount'] + $calc['total_gst'] + $calc['delivery_fee'], 2) == $calc['grand_total'],
+    "Extracted GST and taxable base reconcile to the final amount"
+);
 assertTest(isset($calc['rates_breakdown']['18.00']), "Contains 18.00% GST rate breakdown");
 assertTest(isset($calc['rates_breakdown']['12.00']), "Contains 12.00% GST rate breakdown");
-assertTest($calc['grand_total'] > $calc['taxable_amount'], "Grand total ({$calc['grand_total']}) includes tax and delivery");
+
+$inclusiveExample = calculate_quotation_totals([[
+    'unit_price' => 13.05,
+    'quantity' => 800,
+    'discount' => 0.00,
+    'gst_rate' => 18.00
+]], 0.00, 0.00);
+assertTest($inclusiveExample['subtotal'] == 10440.00, "₹13.05 × 800 remains the GST-inclusive subtotal");
+assertTest($inclusiveExample['taxable_amount'] == 8847.46, "GST-exclusive taxable amount is extracted correctly");
+assertTest($inclusiveExample['total_gst'] == 1592.54, "CGST and SGST together equal the included GST");
+assertTest($inclusiveExample['grand_total'] == 10440.00, "GST is not added a second time to the example total");
+
+$orderInclusiveExample = calculate_items_gst([[
+    'price' => 13.05,
+    'quantity' => 800,
+    'gst_rate' => 18.00
+]], 0.00, 0.00);
+assertTest($orderInclusiveExample['taxable_amount'] == 8847.46, "Order taxable amount extracts included GST");
+assertTest($orderInclusiveExample['cgst'] == 796.27, "Order CGST is extracted from the GST-inclusive price");
+assertTest($orderInclusiveExample['sgst'] == 796.27, "Order SGST is extracted from the GST-inclusive price");
+assertTest($orderInclusiveExample['grand_total'] == 10440.00, "Order total remains GST-inclusive");
 
 // ---------------------------------------------------------
 // TEST 3: Admin Creates & Saves Quotation as Draft

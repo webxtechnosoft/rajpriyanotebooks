@@ -50,6 +50,8 @@ if (!empty($search_term)) {
     }
 }
 
+$order_gst = $order ? get_order_gst_summary($order, $order['items'] ?? null) : null;
+
 $page_title = "Track Order & Parcel Status — RAJPRIYA NOTEBOOKS";
 if ($order) {
     $page_title = "Order #{$order['order_number']} — Verified Tracking";
@@ -108,7 +110,7 @@ require_once __DIR__ . '/includes/header.php';
           
           <div class="text-end">
             <div class="small text-white-50">Grand Total</div>
-            <div class="fs-2 fw-bold text-white"><?php echo format_price($order['grand_total']); ?></div>
+            <div class="fs-2 fw-bold text-white"><?php echo format_price($order_gst['grand_total']); ?></div>
             <div class="small text-white-50"><?php echo count($order['items']); ?> Product item(s)</div>
           </div>
         </div>
@@ -356,15 +358,15 @@ require_once __DIR__ . '/includes/header.php';
                   <td class="text-end text-dark"><?php echo format_price($order['delivery_fee']); ?></td>
                 </tr>
               <?php endif; ?>
-              <?php if ((float)$order['total_gst'] > 0): ?>
+              <?php if ((float)$order_gst['total_gst'] > 0): ?>
                 <tr>
                   <td class="text-secondary">GST / Tax Included:</td>
-                  <td class="text-end text-dark"><?php echo format_price($order['total_gst']); ?></td>
+                  <td class="text-end text-dark"><?php echo format_price($order_gst['total_gst']); ?></td>
                 </tr>
               <?php endif; ?>
               <tr class="border-top">
                 <td class="fs-6 fw-bold text-navy pt-2">Final Grand Total:</td>
-                <td class="fs-6 fw-bold text-navy text-end pt-2"><?php echo format_price($order['grand_total']); ?></td>
+                <td class="fs-6 fw-bold text-navy text-end pt-2"><?php echo format_price($order_gst['grand_total']); ?></td>
               </tr>
             </table>
           </div>

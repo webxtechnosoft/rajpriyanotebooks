@@ -20,7 +20,8 @@ if (empty($items)) {
     exit();
 }
 
-$totals = calculate_cart_totals();
+$totals = calculate_cart_totals($items);
+$items = $totals['items'];
 $db = getDB();
 
 $current_customer = get_current_customer();
@@ -220,10 +221,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 }
 
                 $item_gst_rate = isset($item['gst_rate']) && $item['gst_rate'] !== null && $item['gst_rate'] !== '' ? (float)$item['gst_rate'] : 18.00;
-                $item_taxable = round($effective_price * $orderedQty, 2);
-                $item_gst = round(($item_taxable * $item_gst_rate) / 100, 2);
-                $item_cgst = round($item_gst / 2, 2);
-                $item_sgst = round($item_gst - $item_cgst, 2);
+                $item_taxable = (float)($item['taxable_amount'] ?? $item_total);
+                $item_gst = (float)($item['gst_amount'] ?? 0);
+                $item_cgst = (float)($item['cgst_amount'] ?? 0);
+                $item_sgst = (float)($item['sgst_amount'] ?? 0);
 
                 $stmt_item->execute([
                     $order_id,

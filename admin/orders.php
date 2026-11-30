@@ -660,7 +660,7 @@ if (!empty($orders)) {
               <?php if ($single_order['delivery_fee'] > 0): ?>
                 <tr><td colspan="8" class="text-end">Delivery Fee:</td><td class="text-end"><?php echo format_price($single_order['delivery_fee']); ?></td></tr>
               <?php endif; ?>
-              <tr class="fs-5 fw-bold"><td colspan="8" class="text-end text-navy">Grand Total:</td><td class="text-end text-gold"><?php echo format_price($single_order['grand_total']); ?></td></tr>
+              <tr class="fs-5 fw-bold"><td colspan="8" class="text-end text-navy">Grand Total:</td><td class="text-end text-gold"><?php echo format_price($order_gst['grand_total']); ?></td></tr>
             </tfoot>
           </table>
         </div>

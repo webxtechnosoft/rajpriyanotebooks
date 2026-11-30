@@ -266,7 +266,7 @@ require_once __DIR__ . '/includes/header.php';
         <!-- READ-ONLY SAVED ADDRESS SUMMARY CARD -->
         <div id="savedAddressView" style="<?php echo (!$has_saved_address && !empty($errors)) ? 'display: none;' : ''; ?>">
           <?php if ($has_saved_address): ?>
-            <div class="p-3.5 bg-light rounded-3 border">
+            <div class="p-3 p-md-4 bg-light rounded-3 border">
               <div class="row g-3">
                 <div class="col-md-6 border-end-md">
                   <div class="text-uppercase small fw-bold text-gold mb-2 letter-spacing-1"><i class="bi bi-person-badge me-1"></i> Customer Information</div>

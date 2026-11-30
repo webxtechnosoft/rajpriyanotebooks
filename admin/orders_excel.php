@@ -130,7 +130,7 @@ foreach ($orders as $ord) {
     $ord_gst = get_order_gst_summary($ord, $items);
 
     if (!empty($items)) {
-        foreach ($items as $itm) {
+        foreach ($items as $itemIndex => $itm) {
             $product_code = !empty($itm['product_code']) ? $itm['product_code'] : get_variant_product_code($itm['product_id'], $itm['ruling_type'] ?? '', $itm['pages'] ?? null);
             $sku = !empty($product_code) ? $product_code : (!empty($itm['sku']) ? $itm['sku'] : ('PROD-' . $itm['product_id']));
             $ruling = !empty($itm['ruling_type']) ? $itm['ruling_type'] : 'Standard';
@@ -142,7 +142,7 @@ foreach ($orders as $ord) {
             $lineTotal = (float)$itm['total_price'];
 
             $itm_gst_rate = isset($itm['gst_rate']) && $itm['gst_rate'] !== null && $itm['gst_rate'] !== '' ? (float)$itm['gst_rate'] : 18.00;
-            $itm_gst = isset($itm['gst_amount']) && (float)$itm['gst_amount'] > 0 ? (float)$itm['gst_amount'] : round(($historicalRate * $itm['quantity'] * $itm_gst_rate) / 100, 2);
+            $itm_gst = (float)$ord_gst['items'][$itemIndex]['gst_amount'];
 
             fputcsv($output, [
                 $ord['order_number'],
@@ -174,7 +174,7 @@ foreach ($orders as $ord) {
                 number_format($ord_gst['sgst'], 2, '.', ''),
                 number_format($ord_gst['total_gst'], 2, '.', ''),
                 number_format((float)$ord['delivery_fee'], 2, '.', ''),
-                number_format((float)$ord['grand_total'], 2, '.', ''),
+                number_format($ord_gst['grand_total'], 2, '.', ''),
                 $ord['payment_method'],
                 $ord['payment_status'],
                 $ord['order_status']
@@ -202,15 +202,15 @@ foreach ($orders as $ord) {
             'Standard',
             '',
             1,
-            number_format((float)$ord['grand_total'], 2, '.', ''),
-            number_format((float)$ord['grand_total'], 2, '.', ''),
+            number_format($ord_gst['grand_total'], 2, '.', ''),
+            number_format($ord_gst['grand_total'], 2, '.', ''),
             number_format($ord_gst['taxable_amount'], 2, '.', ''),
             number_format((float)$ord['discount'], 2, '.', ''),
             number_format($ord_gst['cgst'], 2, '.', ''),
             number_format($ord_gst['sgst'], 2, '.', ''),
             number_format($ord_gst['total_gst'], 2, '.', ''),
             number_format((float)$ord['delivery_fee'], 2, '.', ''),
-            number_format((float)$ord['grand_total'], 2, '.', ''),
+            number_format($ord_gst['grand_total'], 2, '.', ''),
             $ord['payment_method'],
             $ord['payment_status'],
             $ord['order_status']

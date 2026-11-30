@@ -134,6 +134,7 @@ foreach ($orders as $ord) {
     ");
     $stmt_items->execute([$ord['id']]);
     $items = $stmt_items->fetchAll(PDO::FETCH_ASSOC);
+    $ord_gst = get_order_gst_summary($ord, $items);
 
     $itemsNode = $dom->createElement('items');
 
@@ -192,7 +193,7 @@ foreach ($orders as $ord) {
     $orderNode->appendChild($shippingChargeNode);
 
     $orderTotalNode = $dom->createElement('order_total');
-    $orderTotalNode->appendChild($dom->createTextNode(number_format((float)$ord['grand_total'], 2, '.', '')));
+    $orderTotalNode->appendChild($dom->createTextNode(number_format($ord_gst['grand_total'], 2, '.', '')));
     $orderNode->appendChild($orderTotalNode);
 
     $payStatusNode = $dom->createElement('payment_status');

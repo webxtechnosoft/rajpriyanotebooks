@@ -1819,7 +1819,9 @@ function calculate_items_gst($items, $discount = 0, $delivery_fee = 0) {
     foreach ($items as $item) {
         $price = isset($item['effective_price']) ? (float)$item['effective_price'] : (float)($item['price'] ?? 0);
         $qty = max(1, (int)($item['quantity'] ?? 1));
-        $line_subtotal = round($price * $qty, 2);
+        $line_subtotal = isset($item['total_price']) && is_numeric($item['total_price'])
+            ? max(0, round((float)$item['total_price'], 2))
+            : round($price * $qty, 2);
         
         $rate = 18.00;
         if (isset($item['gst_rate']) && $item['gst_rate'] !== null && $item['gst_rate'] !== '') {
@@ -1845,30 +1847,20 @@ function calculate_items_gst($items, $discount = 0, $delivery_fee = 0) {
         $line_subtotal = $line['raw_subtotal'];
         $rate = $line['rate'];
         
-        // Prorate coupon discount proportionally across lines if applicable
+        // Prorate order discount across the GST-inclusive line prices.
         if ($discount > 0 && $total_raw_subtotal > 0) {
             $line_disc = round(($line_subtotal / $total_raw_subtotal) * $discount, 2);
-            $line_taxable = max(0, round($line_subtotal - $line_disc, 2));
+            $line_gross = max(0, round($line_subtotal - $line_disc, 2));
         } else {
-            $line_taxable = $line_subtotal;
+            $line_gross = $line_subtotal;
         }
         
-        // If historical order item already has exact saved taxable and GST amounts, use them
-        if (isset($line['item']['gst_amount']) && (float)$line['item']['gst_amount'] > 0 && $discount <= 0 && isset($line['item']['taxable_amount']) && (float)$line['item']['taxable_amount'] > 0) {
-            $line_taxable = (float)$line['item']['taxable_amount'];
-            $line_gst     = (float)$line['item']['gst_amount'];
-            $line_cgst    = isset($line['item']['cgst_amount']) ? (float)$line['item']['cgst_amount'] : round($line_gst / 2, 2);
-            $line_sgst    = isset($line['item']['sgst_amount']) ? (float)$line['item']['sgst_amount'] : round($line_gst - $line_cgst, 2);
-        } else {
-            // Standard dynamic calculation:
-            // lineTaxableAmount = finalProductPrice * quantity
-            // lineGST = round(lineTaxableAmount * productGSTRate / 100, 2)
-            // CGST = round(lineGST / 2, 2)
-            // SGST = round(lineGST - CGST, 2)
-            $line_gst  = round(($line_taxable * $rate) / 100, 2);
-            $line_cgst = round($line_gst / 2, 2);
-            $line_sgst = round($line_gst - $line_cgst, 2);
-        }
+        $line_taxable = $rate > 0
+            ? round($line_gross / (1 + ($rate / 100)), 2)
+            : $line_gross;
+        $line_gst = round($line_gross - $line_taxable, 2);
+        $line_cgst = round($line_gst / 2, 2);
+        $line_sgst = round($line_gst - $line_cgst, 2);
         
         $rate_key = number_format($rate, 2, '.', '');
         if (!isset($rates_breakdown[$rate_key])) {
@@ -1899,6 +1891,7 @@ function calculate_items_gst($items, $discount = 0, $delivery_fee = 0) {
         $total_sgst    += $line_sgst;
         
         $item_with_gst = $line['item'];
+        $item_with_gst['total_price']  = $line['raw_subtotal'];
         $item_with_gst['gst_rate']       = $rate;
         $item_with_gst['taxable_amount'] = $line_taxable;
         $item_with_gst['gst_amount']     = $line_gst;
@@ -1932,13 +1925,16 @@ function calculate_items_gst($items, $discount = 0, $delivery_fee = 0) {
 }
 
 function calculate_order_gst($subtotal, $discount = 0, $delivery_fee = 0, $default_rate = 18.00) {
-    // Fallback when only totals are passed without line items
-    $taxable_amount = max(0, round((float)$subtotal - (float)$discount, 2));
+    // Fallback when only GST-inclusive totals are available, such as older orders without items.
+    $gross_amount = max(0, round((float)$subtotal - (float)$discount, 2));
     $rate = (float)$default_rate;
-    $total_gst = round(($taxable_amount * $rate) / 100, 2);
+    $taxable_amount = $rate > 0
+        ? round($gross_amount / (1 + ($rate / 100)), 2)
+        : $gross_amount;
+    $total_gst = round($gross_amount - $taxable_amount, 2);
     $cgst = round($total_gst / 2, 2);
     $sgst = round($total_gst - $cgst, 2);
-    $grand_total = max(0, round($taxable_amount + $total_gst + (float)$delivery_fee, 2));
+    $grand_total = max(0, round($gross_amount + (float)$delivery_fee, 2));
     
     $rate_key = number_format($rate, 2, '.', '');
     $cgst_pct = $rate / 2;
@@ -2006,8 +2002,10 @@ function get_order_gst_summary($order_or_id, $items = null) {
     return calculate_order_gst($order['subtotal'] ?? 0, $order['discount'] ?? 0, $order['delivery_fee'] ?? 0);
 }
 
-function calculate_cart_totals() {
-    $items = get_cart_contents();
+function calculate_cart_totals($items = null) {
+    if ($items === null) {
+        $items = get_cart_contents();
+    }
     $subtotal = 0;
     foreach ($items as $item) {
         $effective_price = isset($item['effective_price']) ? (float)$item['effective_price'] : (!empty($item['cart_unit_price']) ? (float)$item['cart_unit_price'] : (float)($item['price'] ?? 0));
@@ -4617,9 +4615,9 @@ if (!function_exists('calculate_quotation_totals')) {
 
             if ($discount > 0 && $raw_subtotal > 0) {
                 $prorated_disc = round(($line_subtotal / $raw_subtotal) * $discount, 2);
-                $line_taxable = max(0.0, round($line_subtotal - $prorated_disc, 2));
+                $line_gross = max(0.0, round($line_subtotal - $prorated_disc, 2));
             } else {
-                $line_taxable = $line_subtotal;
+                $line_gross = $line_subtotal;
             }
 
             $rate = 18.00;
@@ -4627,7 +4625,10 @@ if (!function_exists('calculate_quotation_totals')) {
                 $rate = (float)$item['gst_rate'];
             }
 
-            $line_gst  = round(($line_taxable * $rate) / 100, 2);
+            $line_taxable = $rate > 0
+                ? round($line_gross / (1 + ($rate / 100)), 2)
+                : $line_gross;
+            $line_gst  = round($line_gross - $line_taxable, 2);
             $line_cgst = round($line_gst / 2, 2);
             $line_sgst = round($line_gst - $line_cgst, 2);
 
@@ -4806,6 +4807,7 @@ if (!function_exists('submit_customer_quotation_change_request')) {
             record_quotation_revision($qid, 'customer_change_request', 'customer', $cid, 'Pre-change request snapshot. Customer remarks: ' . $customer_notes);
 
             $active_items_for_calc = [];
+            $active_item_ids = [];
 
             foreach ($existing_items as $item) {
                 $itemId = (int)$item['id'];
@@ -4833,13 +4835,13 @@ if (!function_exists('submit_customer_quotation_change_request')) {
                     $newQty = max(1, (int)$itemChange['quantity']);
                     $custAction = ($newQty != $origQty) ? 'modified' : 'keep';
                     $newTotPcs = $isBundle ? ($newQty * $ppb) : $newQty;
-                    $lineTotal = round($unitPrice * $newQty, 2);
-
                     $gstRate = (float)$item['gst_rate'];
-                    $taxable = $lineTotal;
-                    $gstAmt = round(($taxable * $gstRate) / 100, 2);
-                    $cgstAmt = round($gstAmt / 2, 2);
-                    $sgstAmt = round($gstAmt - $cgstAmt, 2);
+                    $lineCalculation = calculate_quotation_totals([[
+                        'unit_price' => $unitPrice,
+                        'quantity' => $newQty,
+                        'discount' => (float)$item['discount'],
+                        'gst_rate' => $gstRate
+                    ]])['items'][0];
 
                     $stmtUp = $db->prepare("
                         UPDATE quotation_items SET
@@ -4861,11 +4863,11 @@ if (!function_exists('submit_customer_quotation_change_request')) {
                         $newQty,
                         $newQty,
                         $newTotPcs,
-                        $lineTotal,
-                        $taxable,
-                        $gstAmt,
-                        $cgstAmt,
-                        $sgstAmt,
+                        $lineCalculation['total_price'],
+                        $lineCalculation['taxable_amount'],
+                        $lineCalculation['gst_amount'],
+                        $lineCalculation['cgst_amount'],
+                        $lineCalculation['sgst_amount'],
                         $custAction,
                         $origQty,
                         $itemId,
@@ -4878,6 +4880,7 @@ if (!function_exists('submit_customer_quotation_change_request')) {
                         'discount'   => (float)$item['discount'],
                         'gst_rate'   => $gstRate
                     ];
+                    $active_item_ids[] = $itemId;
                 } else {
                     // Unchanged item
                     if (empty($item['is_customer_removed'])) {
@@ -4887,6 +4890,7 @@ if (!function_exists('submit_customer_quotation_change_request')) {
                             'discount'   => (float)$item['discount'],
                             'gst_rate'   => (float)$item['gst_rate']
                         ];
+                        $active_item_ids[] = $itemId;
                     }
                 }
             }
@@ -4899,6 +4903,29 @@ if (!function_exists('submit_customer_quotation_change_request')) {
             $discount = (float)$q['discount'];
             $delivery_fee = (float)$q['delivery_fee'];
             $calculated = calculate_quotation_totals($active_items_for_calc, $discount, $delivery_fee);
+            $stmtUpdateCalculatedItem = $db->prepare("
+                UPDATE quotation_items SET
+                    total_price = ?,
+                    taxable_amount = ?,
+                    gst_amount = ?,
+                    cgst_amount = ?,
+                    sgst_amount = ?
+                WHERE id = ? AND quotation_id = ?
+            ");
+            foreach ($calculated['items'] as $index => $calculatedItem) {
+                if (!isset($active_item_ids[$index])) {
+                    throw new RuntimeException('Quotation item calculation did not match the active item list.');
+                }
+                $stmtUpdateCalculatedItem->execute([
+                    $calculatedItem['total_price'],
+                    $calculatedItem['taxable_amount'],
+                    $calculatedItem['gst_amount'],
+                    $calculatedItem['cgst_amount'],
+                    $calculatedItem['sgst_amount'],
+                    $active_item_ids[$index],
+                    $qid
+                ]);
+            }
 
             $newVersion = (int)$q['version'] + 1;
             $stmtQUp = $db->prepare("
@@ -5430,7 +5457,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
           <?php endif; ?>
           <tr style="background: #17243A; color: #FFFFFF; font-size: 0.95rem;">
             <td colspan="7" style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; text-transform: uppercase;">Grand Total:</td>
-            <td style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; color: #C89B3C;"><?php echo format_price($order['grand_total'] ?? 0); ?></td>
+            <td style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; color: #C89B3C;"><?php echo format_price($order_gst['grand_total']); ?></td>
           </tr>
         </tfoot>
       </table>

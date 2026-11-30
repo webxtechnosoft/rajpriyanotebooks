@@ -58,6 +58,25 @@ $querySql = "
 $stmt = $db->prepare($querySql);
 $stmt->execute($params);
 $quotations = $stmt->fetchAll(PDO::FETCH_ASSOC);
+foreach ($quotations as &$quotationSummary) {
+    $quotationItems = get_quotation_items($quotationSummary['id']);
+    $activeItems = array_filter($quotationItems, static function ($item) use ($quotationSummary) {
+        if (!empty($item['is_customer_removed'])) {
+            return false;
+        }
+        return empty($quotationSummary['is_final_approved']) || ($item['item_status'] ?? '') === 'Accepted';
+    });
+    if (empty($activeItems)) {
+        $activeItems = $quotationItems;
+    }
+    $quotationTotals = calculate_quotation_totals(
+        array_values($activeItems),
+        $quotationSummary['discount'] ?? 0,
+        $quotationSummary['delivery_fee'] ?? 0
+    );
+    $quotationSummary['grand_total'] = $quotationTotals['grand_total'];
+}
+unset($quotationSummary);
 
 // Overall Statistics
 $stats = [

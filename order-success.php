@@ -21,6 +21,7 @@ $stmt_items = $db->prepare("
 ");
 $stmt_items->execute([$order['id']]);
 $order_items = $stmt_items->fetchAll();
+$order_gst = get_order_gst_summary($order, $order_items);
 
 $logos = get_active_logos();
 
@@ -295,7 +296,7 @@ function render_customer_tax_invoice_block($order, $order_items, $logos, $order_
       <?php endif; ?>
       <tr style="background: #17243A; color: #FFFFFF; font-size: 0.95rem;">
         <td colspan="7" style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; text-transform: uppercase;">Grand Total:</td>
-        <td style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; color: #C89B3C;"><?php echo format_price($order['grand_total']); ?></td>
+        <td style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; color: #C89B3C;"><?php echo format_price($order_gst['grand_total']); ?></td>
     </tfoot>
   </table>
 
@@ -700,7 +701,7 @@ require_once __DIR__ . '/includes/header.php';
         </div>
         <div class="quick-summary-item">
           <span class="quick-summary-label">Grand Total</span>
-          <span class="quick-summary-value text-gold"><?php echo format_price($order['grand_total']); ?></span>
+          <span class="quick-summary-value text-gold"><?php echo format_price($order_gst['grand_total']); ?></span>
         </div>
       </div>
     </div>
@@ -987,7 +988,7 @@ require_once __DIR__ . '/includes/header.php';
             <?php endif; ?>
             <tr class="fs-5 fw-bold bg-light">
               <td colspan="5" class="text-end text-navy border-top">Grand Total:</td>
-              <td class="text-end text-gold border-top"><?php echo format_price($order['grand_total']); ?></td>
+              <td class="text-end text-gold border-top"><?php echo format_price($order_gst['grand_total']); ?></td>
             </tr>
           </tfoot>
         </table>

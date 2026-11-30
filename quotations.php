@@ -109,8 +109,39 @@ if ($view_id > 0) {
     $single_items = get_quotation_items($single_quotation['id']);
 }
 
+$calculateQuotationTotalsForDisplay = static function ($quotation, $items) {
+    $activeItems = array_filter($items, static function ($item) use ($quotation) {
+        if (!empty($item['is_customer_removed'])) {
+            return false;
+        }
+        return empty($quotation['is_final_approved']) || ($item['item_status'] ?? '') === 'Accepted';
+    });
+    if (empty($activeItems)) {
+        $activeItems = $items;
+    }
+
+    return calculate_quotation_totals(
+        array_values($activeItems),
+        $quotation['discount'] ?? 0,
+        $quotation['delivery_fee'] ?? 0
+    );
+};
+
+if ($single_quotation) {
+    $displayTotals = $calculateQuotationTotalsForDisplay($single_quotation, $single_items);
+    foreach (['subtotal', 'taxable_amount', 'total_gst', 'total_cgst', 'total_sgst', 'grand_total'] as $totalField) {
+        $single_quotation[$totalField] = $displayTotals[$totalField];
+    }
+}
+
 // Fetch all quotations belonging to this customer
 $quotations = get_customer_quotations($customer_id);
+foreach ($quotations as &$quotationSummary) {
+    $quotationItems = get_quotation_items($quotationSummary['id']);
+    $quotationTotals = $calculateQuotationTotalsForDisplay($quotationSummary, $quotationItems);
+    $quotationSummary['grand_total'] = $quotationTotals['grand_total'];
+}
+unset($quotationSummary);
 $pending_count = get_customer_pending_quotation_count($customer_id);
 
 $logos = get_active_logos();
@@ -464,7 +495,7 @@ require_once __DIR__ . '/includes/header.php';
                 <?php endif; ?>
 
                 <div class="d-flex justify-content-between py-1.5 border-bottom">
-                  <span class="text-secondary small">Net Taxable Value:</span>
+                  <span class="text-secondary small">Taxable Value (excluding GST):</span>
                   <span class="fw-semibold text-navy">₹<?php echo number_format((float)$single_quotation['taxable_amount'], 2); ?></span>
                 </div>
 
@@ -481,7 +512,7 @@ require_once __DIR__ . '/includes/header.php';
                 <?php endif; ?>
 
                 <div class="d-flex justify-content-between py-1.5 border-bottom">
-                  <span class="text-navy fw-semibold small">Total GST:</span>
+                  <span class="text-navy fw-semibold small">GST Included (not added again):</span>
                   <span class="fw-bold text-navy">₹<?php echo number_format((float)$single_quotation['total_gst'], 2); ?></span>
                 </div>
 

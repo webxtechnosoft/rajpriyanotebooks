@@ -380,7 +380,7 @@ require_once __DIR__ . '/includes/header.php';
           <?php endif; ?>
           <div class="order-summary-row order-grand-total">
             <span>Grand Total</span>
-            <span class="order-summary-value text-gold"><?php echo format_price($order['grand_total']); ?></span>
+            <span class="order-summary-value text-gold"><?php echo format_price($order_gst['grand_total']); ?></span>
           </div>
         </div>
       </div>
@@ -709,7 +709,7 @@ require_once __DIR__ . '/includes/header.php';
       <?php endif; ?>
       <tr style="background: #FCF8EF;">
         <td colspan="7" style="border: 1px solid #CBD5E1; padding: 8px; text-align: right; font-size: 0.95rem; font-weight: 800; color: #17243A;">Grand Total:</td>
-        <td style="border: 1px solid #CBD5E1; padding: 8px; text-align: right; font-size: 0.95rem; font-weight: 800; color: #C89B3C;"><?php echo format_price($order['grand_total']); ?></td>
+        <td style="border: 1px solid #CBD5E1; padding: 8px; text-align: right; font-size: 0.95rem; font-weight: 800; color: #C89B3C;"><?php echo format_price($order_gst['grand_total']); ?></td>
       </tr>
     </tfoot>
   </table>

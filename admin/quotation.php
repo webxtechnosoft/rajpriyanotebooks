@@ -207,6 +207,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $active_items = $processed_items; // fallback
         }
         $calculated = calculate_quotation_totals($active_items, $discount_input, $delivery_fee_input);
+        $calculated_items_by_source = [];
+        $calculated_item_index = 0;
+        foreach ($active_items as $source_index => $active_item) {
+            if (isset($calculated['items'][$calculated_item_index])) {
+                $calculated_items_by_source[$source_index] = $calculated['items'][$calculated_item_index];
+                $calculated_item_index++;
+            }
+        }
 
         $customer_name = $order['customer_name'] ?? ($customer['name'] ?? 'Customer');
         $customer_email = $order['customer_email'] ?? ($customer['email'] ?? null);
@@ -368,17 +376,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 )
             ");
 
-            foreach ($processed_items as $pItem) {
-                // Recalculate line totals
-                $pUnit = (float)$pItem['unit_price'];
-                $pQty = (int)$pItem['quantity'];
-                $pDisc = (float)$pItem['discount'];
-                $pTot = max(0.0, ($pUnit * $pQty) - $pDisc);
-                $pGstRate = (float)$pItem['gst_rate'];
-                $pTaxable = $pTot;
-                $pGst = round(($pTaxable * $pGstRate) / 100, 2);
-                $pCgst = round($pGst / 2, 2);
-                $pSgst = round($pGst - $pCgst, 2);
+            foreach ($processed_items as $source_index => $pItem) {
+                $calculated_item = $calculated_items_by_source[$source_index]
+                    ?? calculate_quotation_totals([$pItem])['items'][0];
+                $pTot = (float)$calculated_item['total_price'];
+                $pGstRate = (float)$calculated_item['gst_rate'];
+                $pTaxable = (float)$calculated_item['taxable_amount'];
+                $pGst = (float)$calculated_item['gst_amount'];
+                $pCgst = (float)$calculated_item['cgst_amount'];
+                $pSgst = (float)$calculated_item['sgst_amount'];
 
                 $stmt_item_ins->execute([
                     $saved_quotation_id,
@@ -1117,7 +1123,7 @@ require_once __DIR__ . '/includes/admin_header.php';
           </div>
 
           <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-            <span class="text-secondary">Net Taxable Amount:</span>
+            <span class="text-secondary">Taxable Value (excluding GST):</span>
             <span class="fw-semibold text-dark" id="summaryTaxable">₹0.00</span>
           </div>
 
@@ -1127,7 +1133,7 @@ require_once __DIR__ . '/includes/admin_header.php';
           </div>
 
           <div class="d-flex justify-content-between align-items-center py-2 border-bottom bg-gold-subtle p-2 rounded mt-2">
-            <span class="text-navy fw-bold fs-6">Total GST Amount:</span>
+            <span class="text-navy fw-bold fs-6">GST Included (not added again):</span>
             <span class="fw-bold text-navy fs-6" id="summaryTotalGst">₹0.00</span>
           </div>
 
@@ -1771,7 +1777,7 @@ function recalcRow(inputElem) {
     }
 
     const totalPcs = (orderType === 'Bundle') ? (qty * ppb) : qty;
-    const lineTotal = Math.max(0, (unitPrice * qty) - disc);
+    const lineTotal = Math.max(0, Math.round(((unitPrice * qty) - disc) * 100) / 100);
 
     row.querySelector('.item-total-pieces-label').textContent = totalPcs.toLocaleString();
     row.querySelector('.item-line-total-label').textContent = '₹' + lineTotal.toFixed(2);
@@ -1789,7 +1795,7 @@ function recalcAll() {
         const unitPrice = Math.max(0, parseFloat(row.querySelector('.item-unit-price').value || 0));
         const disc = Math.max(0, parseFloat(row.querySelector('.item-discount').value || 0));
         const gstRate = parseFloat(row.querySelector('.item-gst-rate').value || 18.0);
-        const lineTotal = Math.max(0, (unitPrice * qty) - disc);
+        const lineTotal = Math.max(0, Math.round(((unitPrice * qty) - disc) * 100) / 100);
 
         rawSubtotal += lineTotal;
         rowData.push({
@@ -1806,16 +1812,19 @@ function recalcAll() {
     const ratesBreakdown = {};
 
     rowData.forEach(item => {
-        let lineTaxable = item.lineTotal;
+        let lineGross = item.lineTotal;
         if (overallDiscount > 0 && rawSubtotal > 0) {
-            const proratedDisc = (item.lineTotal / rawSubtotal) * overallDiscount;
-            lineTaxable = Math.max(0, item.lineTotal - proratedDisc);
+            const proratedDisc = Math.round(((item.lineTotal / rawSubtotal) * overallDiscount) * 100) / 100;
+            lineGross = Math.max(0, Math.round((item.lineTotal - proratedDisc) * 100) / 100);
         }
 
         const rateKey = item.gstRate.toFixed(2);
-        const itemGst = (lineTaxable * item.gstRate) / 100;
-        const itemCgst = itemGst / 2;
-        const itemSgst = itemGst - itemCgst;
+        const lineTaxable = item.gstRate > 0
+            ? Math.round((lineGross / (1 + (item.gstRate / 100))) * 100) / 100
+            : lineGross;
+        const itemGst = Math.round((lineGross - lineTaxable) * 100) / 100;
+        const itemCgst = Math.round((itemGst / 2) * 100) / 100;
+        const itemSgst = Math.round((itemGst - itemCgst) * 100) / 100;
 
         if (!ratesBreakdown[rateKey]) {
             ratesBreakdown[rateKey] = {
@@ -1853,11 +1862,11 @@ function recalcAll() {
         const halfRate = (r.rate / 2);
         breakdownHtml += `
             <div class="small text-muted d-flex justify-content-between my-1">
-                <span>CGST (${halfRate}% on ₹${r.taxable.toFixed(2)}):</span>
+                <span>CGST included (${halfRate}%):</span>
                 <span class="font-monospace">₹${r.cgst.toFixed(2)}</span>
             </div>
             <div class="small text-muted d-flex justify-content-between my-1">
-                <span>SGST (${halfRate}% on ₹${r.taxable.toFixed(2)}):</span>
+                <span>SGST included (${halfRate}%):</span>
                 <span class="font-monospace">₹${r.sgst.toFixed(2)}</span>
             </div>
         `;

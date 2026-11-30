@@ -289,6 +289,8 @@ class WhatsAppService {
         if (!$order) {
             return ['success' => false, 'error' => "Order #{$oid} not found.", 'message' => "Order #{$oid} not found."];
         }
+        $orderGst = get_order_gst_summary($order);
+        $invoiceTotal = $orderGst['grand_total'];
 
         // Fetch associated quotation if available
         $stmtQ = $db->prepare("SELECT id FROM quotations WHERE order_id = ? ORDER BY id DESC LIMIT 1");
@@ -346,39 +348,23 @@ class WhatsAppService {
         $pdfRelativePath = 'uploads/invoices/Invoice-' . $safeOrderNum . '.pdf';
         $pdfAbsolutePath = __DIR__ . '/../' . $pdfRelativePath;
 
-        if (!file_exists($pdfAbsolutePath) || filesize($pdfAbsolutePath) === 0) {
-            if (function_exists('generate_order_invoice_pdf')) {
-                $genRes = generate_order_invoice_pdf($oid);
-                if (!$genRes['success'] || !file_exists($pdfAbsolutePath)) {
-                    $errMsg = "Invoice PDF could not be generated: " . ($genRes['message'] ?? 'Unknown PDF error');
-                    self::logAttempt($db, [
-                        'order_id'        => $oid,
-                        'quotation_id'    => $qid,
-                        'customer_id'     => $customerId,
-                        'recipient_phone' => $formattedPhone,
-                        'customer_name'   => $customerName,
-                        'invoice_number'  => $orderNum,
-                        'status'          => 'failed',
-                        'delivery_status' => 'failed',
-                        'error_message'   => $errMsg
-                    ]);
-                    return ['success' => false, 'message' => $errMsg];
-                }
-            } else {
-                $errMsg = "Invoice PDF missing at {$pdfRelativePath}";
-                self::logAttempt($db, [
-                    'order_id'        => $oid,
-                    'quotation_id'    => $qid,
-                    'customer_id'     => $customerId,
-                    'recipient_phone' => $formattedPhone,
-                    'customer_name'   => $customerName,
-                    'invoice_number'  => $orderNum,
-                    'status'          => 'failed',
-                    'delivery_status' => 'failed',
-                    'error_message'   => $errMsg
-                ]);
-                return ['success' => false, 'message' => $errMsg];
-            }
+        $genRes = function_exists('generate_order_invoice_pdf')
+            ? generate_order_invoice_pdf($oid, true)
+            : ['success' => false, 'message' => 'Invoice generation is unavailable.'];
+        if (empty($genRes['success']) || !file_exists($pdfAbsolutePath) || filesize($pdfAbsolutePath) === 0) {
+            $errMsg = "Invoice PDF could not be generated: " . ($genRes['message'] ?? 'Unknown PDF error');
+            self::logAttempt($db, [
+                'order_id'        => $oid,
+                'quotation_id'    => $qid,
+                'customer_id'     => $customerId,
+                'recipient_phone' => $formattedPhone,
+                'customer_name'   => $customerName,
+                'invoice_number'  => $orderNum,
+                'status'          => 'failed',
+                'delivery_status' => 'failed',
+                'error_message'   => $errMsg
+            ]);
+            return ['success' => false, 'message' => $errMsg];
         }
 
         $fileUrl = function_exists('get_site_url') ? (get_site_url() . '/' . $pdfRelativePath) : ('/uploads/invoices/Invoice-' . $safeOrderNum . '.pdf');
@@ -436,7 +422,7 @@ class WhatsAppService {
 
         $mediaId = $uploadRes['media_id'];
         $pdfFilename = 'Invoice-' . $safeOrderNum . '.pdf';
-        $caption = "Dear {$customerName},\nHere is your official Tax Invoice for Order #{$orderNum} from RAJPRIYA NOTEBOOKS.\nTotal: " . (function_exists('format_price') ? format_price($order['grand_total']) : ('₹' . number_format($order['grand_total'], 2))) . ".\nThank you for choosing Rajpriya Notebooks!";
+        $caption = "Dear {$customerName},\nHere is your official Tax Invoice for Order #{$orderNum} from RAJPRIYA NOTEBOOKS.\nTotal: " . (function_exists('format_price') ? format_price($invoiceTotal) : ('₹' . number_format($invoiceTotal, 2))) . ".\nThank you for choosing Rajpriya Notebooks!";
 
         // 8. Step 2: Send Document Message via Media ID
         $sendRes = $this->sendDocumentByMediaId($formattedPhone, $mediaId, $pdfFilename, $caption);
@@ -446,7 +432,7 @@ class WhatsAppService {
 
         if ($isTemplateRequired && !empty($this->templateName)) {
             // Attempt approved template send fallback
-            $bodyParams = [$customerName, $orderNum, number_format((float)$order['grand_total'], 2)];
+            $bodyParams = [$customerName, $orderNum, number_format((float)$invoiceTotal, 2)];
             $tplRes = $this->sendDocumentTemplate($formattedPhone, $mediaId, $pdfFilename, $this->templateName, $bodyParams);
 
             if ($tplRes['success']) {
