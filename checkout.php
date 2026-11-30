@@ -21,6 +21,7 @@ if (empty($items)) {
 }
 
 $totals = calculate_cart_totals($items);
+$displayTotals = get_gst_display_summary($totals);
 $items = $totals['items'];
 $db = getDB();
 
@@ -592,10 +593,12 @@ require_once __DIR__ . '/includes/header.php';
 
           <hr>
 
-          <div class="d-flex justify-content-between mb-2">
-            <span class="text-secondary">Taxable Amount</span>
-            <span class="fw-semibold text-navy"><?php echo format_price($totals['taxable_amount']); ?></span>
-          </div>
+          <?php if ($displayTotals['has_taxable_items']): ?>
+            <div class="d-flex justify-content-between mb-2">
+              <span class="text-secondary">Taxable Amount</span>
+              <span class="fw-semibold text-navy"><?php echo format_price($displayTotals['taxable_amount']); ?></span>
+            </div>
+          <?php endif; ?>
 
           <?php if ($totals['discount'] > 0): ?>
             <div class="d-flex justify-content-between mb-2 text-success">
@@ -604,11 +607,11 @@ require_once __DIR__ . '/includes/header.php';
             </div>
           <?php endif; ?>
 
-          <?php if (!empty($totals['has_multiple_rates'])): ?>
+          <?php if ($displayTotals['has_taxable_items'] && !empty($displayTotals['has_multiple_rates'])): ?>
             <!-- Multiple GST Rates Breakdown -->
             <div class="my-2 p-2.5 bg-light rounded border border-light-subtle">
               <div class="small fw-bold text-navy mb-1.5 border-bottom pb-1"><i class="bi bi-pie-chart text-gold me-1"></i> GST Breakdown:</div>
-              <?php foreach ($totals['rates_breakdown'] as $r): ?>
+              <?php foreach ($displayTotals['rates_breakdown'] as $r): ?>
                 <div class="d-flex justify-content-between small text-dark mb-1">
                   <span class="fw-semibold"><?php echo htmlspecialchars($r['rate_label']); ?></span>
                   <span class="fw-bold text-navy"><?php echo format_price($r['gst_amount']); ?></span>
@@ -621,22 +624,22 @@ require_once __DIR__ . '/includes/header.php';
             </div>
             <div class="d-flex justify-content-between mb-2 py-1 px-2 rounded bg-light border border-light-subtle">
               <span class="text-secondary small fw-bold">Total GST</span>
-              <span class="fw-bold text-navy"><?php echo format_price($totals['total_gst']); ?></span>
+              <span class="fw-bold text-navy"><?php echo format_price($displayTotals['total_gst']); ?></span>
             </div>
-          <?php else: ?>
+          <?php elseif ($displayTotals['has_taxable_items']): ?>
             <!-- Single GST Rate Clean Display -->
-            <?php $single_rate = !empty($totals['rates_breakdown']) ? reset($totals['rates_breakdown']) : null; ?>
+            <?php $single_rate = !empty($displayTotals['rates_breakdown']) ? reset($displayTotals['rates_breakdown']) : null; ?>
             <div class="d-flex justify-content-between mb-1.5 small">
               <span class="text-secondary">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%)</span>
-              <span class="fw-semibold text-navy"><?php echo format_price($totals['cgst']); ?></span>
+              <span class="fw-semibold text-navy"><?php echo format_price($displayTotals['cgst']); ?></span>
             </div>
             <div class="d-flex justify-content-between mb-1.5 small">
               <span class="text-secondary">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%)</span>
-              <span class="fw-semibold text-navy"><?php echo format_price($totals['sgst']); ?></span>
+              <span class="fw-semibold text-navy"><?php echo format_price($displayTotals['sgst']); ?></span>
             </div>
             <div class="d-flex justify-content-between mb-2 py-1 px-2 rounded bg-light border border-light-subtle">
               <span class="text-secondary small fw-bold">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%)</span>
-              <span class="fw-bold text-navy"><?php echo format_price($totals['total_gst']); ?></span>
+              <span class="fw-bold text-navy"><?php echo format_price($displayTotals['total_gst']); ?></span>
             </div>
           <?php endif; ?>
 

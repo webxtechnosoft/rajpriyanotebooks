@@ -653,7 +653,7 @@ $total_pages = max(1, ceil($total_products_count / $per_page));
 
 // Fetch paginated products
 $querySql = "
-    SELECT p.*, c.name as category_name 
+    SELECT p.*, c.name as category_name, c.gst_treatment AS category_gst_treatment
     FROM products p 
     LEFT JOIN categories c ON p.category_id = c.id 
     WHERE $whereSql 
@@ -1351,7 +1351,9 @@ require_once __DIR__ . '/includes/admin_header.php';
               <?php else: ?>
                 <span class="fw-bold price-val-navy"><?php echo format_price($prod['sale_price'] ? $prod['sale_price'] : $prod['price']); ?></span>
               <?php endif; ?>
-              <div class="mt-0.5"><span class="badge bg-light text-secondary border fw-bold" style="font-size: 0.68rem;"><?php echo (float)($prod['gst_rate'] ?? 18); ?>% GST</span></div>
+              <?php if (strcasecmp((string)($prod['category_gst_treatment'] ?? 'Taxable'), 'Exempted') !== 0): ?>
+                <div class="mt-0.5"><span class="badge bg-light text-secondary border fw-bold" style="font-size: 0.68rem;"><?php echo (float)($prod['gst_rate'] ?? 18); ?>% GST</span></div>
+              <?php endif; ?>
             </td>
 
             <!-- Stock -->

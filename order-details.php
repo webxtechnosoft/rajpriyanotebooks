@@ -27,7 +27,7 @@ if (!$order) {
 $stmt_items = $db->prepare("SELECT * FROM order_items WHERE order_id = ?");
 $stmt_items->execute([$order['id']]);
 $items = $stmt_items->fetchAll();
-$order_gst = get_order_gst_summary($order, $items);
+$order_gst = get_order_gst_display_summary($order, $items);
 
 $logos = get_active_logos();
 
@@ -336,16 +336,19 @@ require_once __DIR__ . '/includes/header.php';
 
         <div class="order-summary-card mt-4">
           <h6 class="fw-bold text-navy mb-2">Price Summary</h6>
+          <?php if ($order_gst['has_taxable_items']): ?>
           <div class="order-summary-row">
             <span>Taxable Amount</span>
             <span class="order-summary-value"><?php echo format_price($order_gst['taxable_amount']); ?></span>
           </div>
+          <?php endif; ?>
           <?php if ($order['discount'] > 0): ?>
             <div class="order-summary-row text-success">
               <span>Discount</span>
               <span class="order-summary-value">-<?php echo format_price($order['discount']); ?></span>
             </div>
           <?php endif; ?>
+          <?php if ($order_gst['has_taxable_items']): ?>
           <?php if (!empty($order_gst['has_multiple_rates'])): ?>
             <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
               <div class="order-summary-row text-muted">
@@ -371,6 +374,7 @@ require_once __DIR__ . '/includes/header.php';
               <span>Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%)</span>
               <span class="order-summary-value"><?php echo format_price($order_gst['total_gst']); ?></span>
             </div>
+          <?php endif; ?>
           <?php endif; ?>
           <?php if ($order['delivery_fee'] > 0): ?>
             <div class="order-summary-row">
@@ -665,16 +669,19 @@ require_once __DIR__ . '/includes/header.php';
       <?php endforeach; ?>
     </tbody>
     <tfoot>
+      <?php if ($order_gst['has_taxable_items']): ?>
       <tr>
         <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600;">Taxable Amount:</td>
         <td style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600;"><?php echo format_price($order_gst['taxable_amount']); ?></td>
       </tr>
+      <?php endif; ?>
       <?php if ($order['discount'] > 0): ?>
         <tr>
           <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; color: #16A34A; font-weight: 600;">Discount Applied:</td>
           <td style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; color: #16A34A; font-weight: 600;">-<?php echo format_price($order['discount']); ?></td>
         </tr>
       <?php endif; ?>
+      <?php if ($order_gst['has_taxable_items']): ?>
       <?php if (!empty($order_gst['has_multiple_rates'])): ?>
         <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
           <tr>
@@ -700,6 +707,7 @@ require_once __DIR__ . '/includes/header.php';
           <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600; color: #17243A;">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%):</td>
           <td style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600; color: #17243A;"><?php echo format_price($order_gst['total_gst']); ?></td>
         </tr>
+      <?php endif; ?>
       <?php endif; ?>
       <?php if ($order['delivery_fee'] > 0): ?>
       <tr>

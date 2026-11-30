@@ -1,8 +1,9 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 
-$items = get_cart_contents();
-$totals = calculate_cart_totals();
+$items = get_items_with_category_gst_treatment(get_cart_contents());
+$totals = calculate_cart_totals($items);
+$displayTotals = get_gst_display_summary($totals);
 
 // Pre-calculate wholesale piece count and bundle/piece breakdown for Cart Summary
 $cart_total_pcs = 0;
@@ -379,9 +380,11 @@ require_once __DIR__ . '/includes/header.php';
                         <i class="bi bi-file-earmark me-1"></i>Order Type: Single Piece
                       </span>
                     <?php endif; ?>
-                    <span class="badge" style="background-color: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; font-weight: 700; font-size: 0.775rem; padding: 4px 9px;">
-                      <i class="bi bi-percent me-1"></i>GST: <?php echo (float)($item['gst_rate'] ?? 18); ?>%
-                    </span>
+                    <?php if (strcasecmp((string)($item['category_gst_treatment'] ?? 'Taxable'), 'Exempted') !== 0): ?>
+                      <span class="badge" style="background-color: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; font-weight: 700; font-size: 0.775rem; padding: 4px 9px;">
+                        <i class="bi bi-percent me-1"></i>GST: <?php echo (float)($item['gst_rate'] ?? 18); ?>%
+                      </span>
+                    <?php endif; ?>
                   </div>
                 </div>
               </div>
@@ -573,9 +576,9 @@ require_once __DIR__ . '/includes/header.php';
           </div>
 
           <!-- Financial Breakdown -->
-          <div class="d-flex justify-content-between mb-2">
-            <span class="text-secondary">Subtotal / Taxable Amount</span>
-            <span class="fw-bold text-navy js-summary-subtotal"><?php echo format_price($totals['taxable_amount']); ?></span>
+          <div class="d-flex justify-content-between mb-2 js-summary-taxable-row" style="<?php echo $displayTotals['has_taxable_items'] ? '' : 'display: none;'; ?>">
+            <span class="text-secondary">Taxable Amount</span>
+            <span class="fw-bold text-navy js-summary-subtotal"><?php echo format_price($displayTotals['taxable_amount']); ?></span>
           </div>
 
           <div class="d-flex justify-content-between mb-2 text-success js-summary-discount-row" style="<?php echo ($totals['discount'] > 0) ? '' : 'display: none;'; ?>">
@@ -584,11 +587,11 @@ require_once __DIR__ . '/includes/header.php';
           </div>
 
           <!-- Dynamic GST Breakdown Container -->
-          <div class="js-summary-gst-container">
-            <?php if (!empty($totals['has_multiple_rates'])): ?>
+          <div class="js-summary-gst-container" style="<?php echo $displayTotals['has_taxable_items'] ? '' : 'display: none;'; ?>">
+            <?php if (!empty($displayTotals['has_multiple_rates'])): ?>
               <div class="my-2 p-2.5 bg-light rounded border border-light-subtle">
                 <div class="small fw-bold text-navy mb-1.5 border-bottom pb-1"><i class="bi bi-pie-chart text-gold me-1"></i> GST Breakdown:</div>
-                <?php foreach ($totals['rates_breakdown'] as $r): ?>
+                <?php foreach ($displayTotals['rates_breakdown'] as $r): ?>
                   <div class="d-flex justify-content-between small text-dark mb-1">
                     <span class="fw-semibold"><?php echo htmlspecialchars($r['rate_label']); ?></span>
                     <span class="fw-bold text-navy"><?php echo format_price($r['gst_amount']); ?></span>
@@ -601,21 +604,21 @@ require_once __DIR__ . '/includes/header.php';
               </div>
               <div class="d-flex justify-content-between mb-2 py-1 px-2 rounded bg-light border border-light-subtle">
                 <span class="text-secondary small fw-bold">Total GST</span>
-                <span class="fw-bold text-navy js-summary-total-gst"><?php echo format_price($totals['total_gst']); ?></span>
+                <span class="fw-bold text-navy js-summary-total-gst"><?php echo format_price($displayTotals['total_gst']); ?></span>
               </div>
             <?php else: ?>
-              <?php $single_rate = !empty($totals['rates_breakdown']) ? reset($totals['rates_breakdown']) : null; ?>
+              <?php $single_rate = !empty($displayTotals['rates_breakdown']) ? reset($displayTotals['rates_breakdown']) : null; ?>
               <div class="d-flex justify-content-between mb-1.5 small">
                 <span class="text-secondary">CGST (<span class="js-summary-cgst-pct"><?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?></span>%)</span>
-                <span class="fw-semibold text-navy js-summary-cgst"><?php echo format_price($totals['cgst']); ?></span>
+                <span class="fw-semibold text-navy js-summary-cgst"><?php echo format_price($displayTotals['cgst']); ?></span>
               </div>
               <div class="d-flex justify-content-between mb-1.5 small">
                 <span class="text-secondary">SGST (<span class="js-summary-sgst-pct"><?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?></span>%)</span>
-                <span class="fw-semibold text-navy js-summary-sgst"><?php echo format_price($totals['sgst']); ?></span>
+                <span class="fw-semibold text-navy js-summary-sgst"><?php echo format_price($displayTotals['sgst']); ?></span>
               </div>
               <div class="d-flex justify-content-between mb-2 py-1 px-2 rounded bg-light border border-light-subtle">
                 <span class="text-secondary small fw-bold">Total GST (<span class="js-summary-total-gst-pct"><?php echo $single_rate ? $single_rate['rate'] : 18; ?></span>%)</span>
-                <span class="fw-bold text-navy js-summary-total-gst"><?php echo format_price($totals['total_gst']); ?></span>
+                <span class="fw-bold text-navy js-summary-total-gst"><?php echo format_price($displayTotals['total_gst']); ?></span>
               </div>
             <?php endif; ?>
           </div>
@@ -786,16 +789,22 @@ function removeCartItemImmediately(event, btn, itemId) {
         sumPcs.textContent = Number(data.cart_total_pcs).toLocaleString() + ' PCS';
       }
 
-      // 5. Update Subtotal / Taxable Amount
+      // 5. Update taxable amount and GST visibility
       const sumSubtotal = document.querySelector('.js-summary-subtotal');
+      const gstContainer = document.querySelector('.js-summary-gst-container');
+      const taxableRow = document.querySelector('.js-summary-taxable-row');
+      const hasTaxableItems = Boolean(data.has_taxable_items);
+      if (taxableRow) taxableRow.style.display = hasTaxableItems ? '' : 'none';
+      if (gstContainer) gstContainer.style.display = hasTaxableItems ? '' : 'none';
       if (sumSubtotal) {
-        sumSubtotal.textContent = data.taxable_amount_formatted || data.subtotal_formatted;
+        sumSubtotal.textContent = data.taxable_amount_formatted;
       }
 
       // Update Dynamic GST Container
-      const gstContainer = document.querySelector('.js-summary-gst-container');
       if (gstContainer && data.rates_breakdown) {
-        if (data.has_multiple_rates) {
+        if (!hasTaxableItems) {
+          gstContainer.innerHTML = '';
+        } else if (data.has_multiple_rates) {
           let rowsHtml = '<div class="my-2 p-2.5 bg-light rounded border border-light-subtle">';
           rowsHtml += '<div class="small fw-bold text-navy mb-1.5 border-bottom pb-1"><i class="bi bi-pie-chart text-gold me-1"></i> GST Breakdown:</div>';
           data.rates_breakdown.forEach(function(r) {

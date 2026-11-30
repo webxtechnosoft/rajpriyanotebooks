@@ -455,6 +455,10 @@ require_once __DIR__ . '/includes/admin_header.php';
     <?php else: ?>
       <div class="d-flex flex-column gap-4">
         <?php foreach ($customer_orders as $ord_idx => $ord): ?>
+          <?php
+          $orderDisplayItems = get_items_with_category_gst_treatment($ord['items'] ?? []);
+          $orderGstSummary = get_order_gst_display_summary($ord, $orderDisplayItems);
+          ?>
           <div class="border rounded-3 overflow-hidden shadow-sm">
             <!-- Order Header Bar -->
             <div class="p-3 bg-light border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -494,7 +498,7 @@ require_once __DIR__ . '/includes/admin_header.php';
                   <tbody>
                     <?php 
                     $item_sn = 1;
-                    foreach ($ord['items'] as $itm): 
+                    foreach ($orderDisplayItems as $itm):
                       $vInfo = parse_variety_info($itm['ruling_type'] ?? '');
                       $pg = !empty($itm['page_count']) ? $itm['page_count'] : (!empty($vInfo['pages']) ? $vInfo['pages'] : null);
                       $vr = !empty($itm['variety']) ? $itm['variety'] : (!empty($vInfo['variety']) ? $vInfo['variety'] : 'Standard');
@@ -510,7 +514,9 @@ require_once __DIR__ . '/includes/admin_header.php';
                             <?php endif; ?>
                             <span class="badge bg-gold-subtle text-navy border border-warning-subtle fw-bold me-1">Variety: <?php echo htmlspecialchars($vr); ?></span>
                             <span class="badge bg-secondary-subtle text-dark border me-1"><?php echo htmlspecialchars($ot); ?></span>
-                            <span class="text-muted small">&bull; GST <?php echo (float)$itm['gst_rate']; ?>%</span>
+                            <?php if (strcasecmp((string)($itm['category_gst_treatment'] ?? 'Taxable'), 'Exempted') !== 0): ?>
+                              <span class="text-muted small">&bull; GST <?php echo (float)$itm['gst_rate']; ?>%</span>
+                            <?php endif; ?>
                           </div>
                         </td>
                         <td class="text-center font-monospace small fw-bold text-navy"><?php echo htmlspecialchars($itm['product_code'] ?: '-'); ?></td>
@@ -521,10 +527,12 @@ require_once __DIR__ . '/includes/admin_header.php';
                     <?php endforeach; ?>
                   </tbody>
                   <tfoot class="table-light small">
+                    <?php if ($orderGstSummary['has_taxable_items']): ?>
                     <tr>
-                      <td colspan="5" class="text-end fw-semibold">Taxable Subtotal:</td>
-                      <td class="text-end fw-semibold font-monospace"><?php echo format_price($ord['subtotal']); ?></td>
+                      <td colspan="5" class="text-end fw-semibold">Taxable Amount:</td>
+                      <td class="text-end fw-semibold font-monospace"><?php echo format_price($orderGstSummary['taxable_amount']); ?></td>
                     </tr>
+                    <?php endif; ?>
                     <?php if ($ord['discount'] > 0): ?>
                       <tr>
                         <td colspan="5" class="text-end text-success fw-semibold">Discount:</td>
@@ -537,11 +545,13 @@ require_once __DIR__ . '/includes/admin_header.php';
                         <td class="text-end font-monospace"><?php echo format_price($ord['delivery_fee']); ?></td>
                       </tr>
                     <?php endif; ?>
-                    <?php if ($ord['total_gst'] > 0): ?>
+                    <?php if ($orderGstSummary['has_taxable_items']): ?>
+                    <?php if ($orderGstSummary['total_gst'] > 0): ?>
                       <tr>
                         <td colspan="5" class="text-end fw-semibold">Total GST:</td>
-                        <td class="text-end font-monospace"><?php echo format_price($ord['total_gst']); ?></td>
+                        <td class="text-end font-monospace"><?php echo format_price($orderGstSummary['total_gst']); ?></td>
                       </tr>
+                    <?php endif; ?>
                     <?php endif; ?>
                     <tr class="fs-6 fw-bold">
                       <td colspan="5" class="text-end text-navy">Final Order Total:</td>

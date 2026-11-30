@@ -50,7 +50,7 @@ if (!empty($search_term)) {
     }
 }
 
-$order_gst = $order ? get_order_gst_summary($order, $order['items'] ?? null) : null;
+$order_gst = $order ? get_order_gst_display_summary($order, $order['items'] ?? null) : null;
 
 $page_title = "Track Order & Parcel Status — RAJPRIYA NOTEBOOKS";
 if ($order) {

@@ -120,11 +120,11 @@ $calculateQuotationTotalsForDisplay = static function ($quotation, $items) {
         $activeItems = $items;
     }
 
-    return calculate_quotation_totals(
+    return get_gst_display_summary(calculate_quotation_totals(
         array_values($activeItems),
         $quotation['discount'] ?? 0,
         $quotation['delivery_fee'] ?? 0
-    );
+    ));
 };
 
 if ($single_quotation) {
@@ -132,6 +132,7 @@ if ($single_quotation) {
     foreach (['subtotal', 'taxable_amount', 'total_gst', 'total_cgst', 'total_sgst', 'grand_total'] as $totalField) {
         $single_quotation[$totalField] = $displayTotals[$totalField];
     }
+    $single_quotation['has_taxable_items'] = $displayTotals['has_taxable_items'];
 }
 
 // Fetch all quotations belonging to this customer
@@ -453,7 +454,9 @@ require_once __DIR__ . '/includes/header.php';
                       <?php endif; ?>
                     </td>
                     <td class="text-center small fw-semibold text-primary">
-                      <?php echo (float)$item['gst_rate']; ?>%
+                      <?php if (strcasecmp((string)($item['category_gst_treatment'] ?? 'Taxable'), 'Exempted') !== 0): ?>
+                        <?php echo (float)$item['gst_rate']; ?>%
+                      <?php endif; ?>
                     </td>
                     <td class="text-end fw-bold text-navy <?php echo $isRemoved ? 'text-decoration-line-through text-muted' : ''; ?>">
                       ₹<?php echo number_format((float)$item['total_price'], 2); ?>
@@ -494,13 +497,15 @@ require_once __DIR__ . '/includes/header.php';
                   </div>
                 <?php endif; ?>
 
-                <div class="d-flex justify-content-between py-1.5 border-bottom">
-                  <span class="text-secondary small">Taxable Value (excluding GST):</span>
-                  <span class="fw-semibold text-navy">₹<?php echo number_format((float)$single_quotation['taxable_amount'], 2); ?></span>
-                </div>
+                <?php if ($single_quotation['has_taxable_items']): ?>
+                  <div class="d-flex justify-content-between py-1.5 border-bottom">
+                    <span class="text-secondary small">Taxable Value (excluding GST):</span>
+                    <span class="fw-semibold text-navy">₹<?php echo number_format((float)$single_quotation['taxable_amount'], 2); ?></span>
+                  </div>
+                <?php endif; ?>
 
                 <!-- GST Split (CGST + SGST) -->
-                <?php if ((float)$single_quotation['total_cgst'] > 0 || (float)$single_quotation['total_sgst'] > 0): ?>
+                <?php if ($single_quotation['has_taxable_items'] && ((float)$single_quotation['total_cgst'] > 0 || (float)$single_quotation['total_sgst'] > 0)): ?>
                   <div class="d-flex justify-content-between py-1 border-bottom text-muted small">
                     <span>Central GST (CGST):</span>
                     <span class="font-monospace">₹<?php echo number_format((float)$single_quotation['total_cgst'], 2); ?></span>
@@ -511,10 +516,12 @@ require_once __DIR__ . '/includes/header.php';
                   </div>
                 <?php endif; ?>
 
-                <div class="d-flex justify-content-between py-1.5 border-bottom">
-                  <span class="text-navy fw-semibold small">GST Included (not added again):</span>
-                  <span class="fw-bold text-navy">₹<?php echo number_format((float)$single_quotation['total_gst'], 2); ?></span>
-                </div>
+                <?php if ($single_quotation['has_taxable_items']): ?>
+                  <div class="d-flex justify-content-between py-1.5 border-bottom">
+                    <span class="text-navy fw-semibold small">GST Included (not added again):</span>
+                    <span class="fw-bold text-navy">₹<?php echo number_format((float)$single_quotation['total_gst'], 2); ?></span>
+                  </div>
+                <?php endif; ?>
 
                 <div class="d-flex justify-content-between py-1.5 border-bottom">
                   <span class="text-secondary small">Delivery / Transport Charges:</span>

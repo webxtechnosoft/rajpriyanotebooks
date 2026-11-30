@@ -12,3 +12,5 @@ Confirmed bundle size: POWER 60-page variants use 400 pieces per bundle (product
 To add per-variety MRP, Regular Price, Sale Price, and GST Rate to an existing database, run `php migrate_product_variant_mrp.php` from the project directory. Fresh installs already include these columns in database.sql. Leave per-variety values blank to inherit product-level pricing and GST.
 
 To add the per-variety Basic Price field to an existing database, run `php migrate_product_variant_basic_price.php` from the project directory. This additive migration preserves existing variant data; fresh installs include the column in database.sql.
+
+To add category-based GST display settings to an existing database, run `php migrate_category_gst_treatment.php` from the project directory. Existing categories default to Taxable; set each category to Exempted or Taxable in Admin > Categories.

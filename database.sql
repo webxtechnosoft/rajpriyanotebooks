@@ -72,6 +72,7 @@ CREATE TABLE `categories` (
   `id` int(11) NOT NULL,
   `name` varchar(100) NOT NULL,
   `slug` varchar(100) NOT NULL,
+  `gst_treatment` enum('Taxable','Exempted') NOT NULL DEFAULT 'Taxable',
   `description` text DEFAULT NULL,
   `image` varchar(255) DEFAULT 'assets/images/categories/cat_single_line.webp',
   `status` tinyint(1) DEFAULT 1,

@@ -1595,7 +1595,8 @@ function get_cart_contents() {
         SELECT ci.id AS item_id, ci.quantity, ci.cart_id, ci.variant_id,
                ci.ruling_type, ci.product_code AS cart_product_code,
                ci.unit_price AS cart_unit_price, ci.pieces_per_bundle AS cart_pieces_per_bundle,
-               ci.total_pieces AS cart_total_pieces, p.*, c.name AS category_name
+               ci.total_pieces AS cart_total_pieces, p.*, c.name AS category_name,
+               c.gst_treatment AS category_gst_treatment
         FROM cart_items ci
         JOIN cart crt ON ci.cart_id = crt.id
         JOIN products p ON ci.product_id = p.id
@@ -1998,14 +1999,134 @@ function get_order_gst_summary($order_or_id, $items = null) {
     if (!empty($items)) {
         return calculate_items_gst($items, $order['discount'] ?? 0, $order['delivery_fee'] ?? 0);
     }
-    
+
     return calculate_order_gst($order['subtotal'] ?? 0, $order['discount'] ?? 0, $order['delivery_fee'] ?? 0);
+}
+
+function get_order_gst_display_summary($order_or_id, $items = null) {
+    $gstSummary = get_order_gst_summary($order_or_id, $items);
+    if (array_key_exists('items', $gstSummary)) {
+        $gstSummary['items'] = get_items_with_category_gst_treatment($gstSummary['items']);
+    }
+
+    return get_gst_display_summary($gstSummary);
+}
+
+function get_items_with_category_gst_treatment($items) {
+    $productIds = [];
+    foreach ($items as $item) {
+        if (!array_key_exists('category_gst_treatment', $item) && !empty($item['product_id'])) {
+            $productIds[] = (int)$item['product_id'];
+        }
+    }
+
+    $treatmentsByProduct = [];
+    $productIds = array_values(array_unique($productIds));
+    if (!empty($productIds)) {
+        $db = getDB();
+        $placeholders = implode(',', array_fill(0, count($productIds), '?'));
+        $stmt = $db->prepare("
+            SELECT p.id, c.gst_treatment
+            FROM products p
+            LEFT JOIN categories c ON c.id = p.category_id
+            WHERE p.id IN ($placeholders)
+        ");
+        $stmt->execute($productIds);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $treatmentsByProduct[(int)$row['id']] = $row['gst_treatment'] ?? 'Taxable';
+        }
+    }
+
+    foreach ($items as &$item) {
+        if (!array_key_exists('category_gst_treatment', $item)) {
+            $item['category_gst_treatment'] = $treatmentsByProduct[(int)($item['product_id'] ?? 0)] ?? 'Taxable';
+        }
+    }
+    unset($item);
+
+    return $items;
+}
+
+function get_gst_display_summary($gstSummary) {
+    if (!array_key_exists('items', $gstSummary)) {
+        $gstSummary['has_taxable_items'] = true;
+        $gstSummary['display_items'] = [];
+        return $gstSummary;
+    }
+
+    $ratesBreakdown = [];
+    $displayItems = [];
+    $taxableAmount = 0.0;
+    $totalGst = 0.0;
+    $totalCgst = 0.0;
+    $totalSgst = 0.0;
+
+    foreach ($gstSummary['items'] as $item) {
+        if (strcasecmp(trim((string)($item['category_gst_treatment'] ?? 'Taxable')), 'Exempted') === 0) {
+            $displayItems[] = null;
+            continue;
+        }
+
+        $displayItems[] = $item;
+        $rate = (float)($item['gst_rate'] ?? 0);
+        $rateKey = number_format($rate, 2, '.', '');
+        if (!isset($ratesBreakdown[$rateKey])) {
+            $cgstRate = $rate / 2;
+            $sgstRate = $rate / 2;
+            $ratesBreakdown[$rateKey] = [
+                'rate' => $rate,
+                'rate_label' => ((float)$rate == (int)$rate ? (int)$rate : $rate) . '% GST',
+                'cgst_rate' => $cgstRate,
+                'sgst_rate' => $sgstRate,
+                'cgst_rate_label' => ((float)$cgstRate == (int)$cgstRate ? (int)$cgstRate : $cgstRate) . '% CGST',
+                'sgst_rate_label' => ((float)$sgstRate == (int)$sgstRate ? (int)$sgstRate : $sgstRate) . '% SGST',
+                'taxable_amount' => 0.0,
+                'gst_amount' => 0.0,
+                'cgst_amount' => 0.0,
+                'sgst_amount' => 0.0
+            ];
+        }
+
+        $lineTaxable = (float)($item['taxable_amount'] ?? 0);
+        $lineGst = (float)($item['gst_amount'] ?? 0);
+        $lineCgst = (float)($item['cgst_amount'] ?? 0);
+        $lineSgst = (float)($item['sgst_amount'] ?? 0);
+
+        $ratesBreakdown[$rateKey]['taxable_amount'] = round($ratesBreakdown[$rateKey]['taxable_amount'] + $lineTaxable, 2);
+        $ratesBreakdown[$rateKey]['gst_amount'] = round($ratesBreakdown[$rateKey]['gst_amount'] + $lineGst, 2);
+        $ratesBreakdown[$rateKey]['cgst_amount'] = round($ratesBreakdown[$rateKey]['cgst_amount'] + $lineCgst, 2);
+        $ratesBreakdown[$rateKey]['sgst_amount'] = round($ratesBreakdown[$rateKey]['sgst_amount'] + $lineSgst, 2);
+
+        $taxableAmount += $lineTaxable;
+        $totalGst += $lineGst;
+        $totalCgst += $lineCgst;
+        $totalSgst += $lineSgst;
+    }
+
+    krsort($ratesBreakdown);
+    $gstSummary['taxable_amount'] = round($taxableAmount, 2);
+    $gstSummary['taxableAmount'] = round($taxableAmount, 2);
+    $gstSummary['total_gst'] = round($totalGst, 2);
+    $gstSummary['totalGst'] = round($totalGst, 2);
+    $gstSummary['cgst'] = round($totalCgst, 2);
+    $gstSummary['sgst'] = round($totalSgst, 2);
+    if (array_key_exists('total_cgst', $gstSummary)) {
+        $gstSummary['total_cgst'] = round($totalCgst, 2);
+        $gstSummary['total_sgst'] = round($totalSgst, 2);
+    }
+    $gstSummary['rates_breakdown'] = $ratesBreakdown;
+    $gstSummary['has_multiple_rates'] = count($ratesBreakdown) > 1;
+    $gstSummary['has_taxable_items'] = count($ratesBreakdown) > 0;
+    $gstSummary['display_items'] = $displayItems;
+
+    return $gstSummary;
 }
 
 function calculate_cart_totals($items = null) {
     if ($items === null) {
         $items = get_cart_contents();
     }
+    $items = get_items_with_category_gst_treatment($items);
     $subtotal = 0;
     foreach ($items as $item) {
         $effective_price = isset($item['effective_price']) ? (float)$item['effective_price'] : (!empty($item['cart_unit_price']) ? (float)$item['cart_unit_price'] : (float)($item['price'] ?? 0));
@@ -4520,7 +4641,7 @@ if (!function_exists('get_quotation_items')) {
         $db = getDB();
         $stmt = $db->prepare("SELECT * FROM quotation_items WHERE quotation_id = ? ORDER BY id ASC");
         $stmt->execute([(int)$quotation_id]);
-        return $stmt->fetchAll();
+        return get_items_with_category_gst_treatment($stmt->fetchAll());
     }
 }
 
@@ -4584,6 +4705,7 @@ if (!function_exists('calculate_quotation_totals')) {
      * Uses each item's specific gst_rate without hardcoding 18%.
      */
     function calculate_quotation_totals($items, $discount = 0.0, $delivery_fee = 0.0) {
+        $items = get_items_with_category_gst_treatment($items);
         $discount = max(0.0, (float)$discount);
         $delivery_fee = max(0.0, (float)$delivery_fee);
         
@@ -5413,16 +5535,19 @@ if (!function_exists('render_customer_tax_invoice_block')) {
           <?php endforeach; ?>
         </tbody>
         <tfoot>
+          <?php if ($order_gst['has_taxable_items']): ?>
           <tr>
             <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #475569;">Taxable Amount:</td>
             <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order_gst['taxable_amount'] ?? 0); ?></td>
           </tr>
+          <?php endif; ?>
           <?php if (($order['discount'] ?? 0) > 0): ?>
             <tr>
               <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; color: #16A34A; font-weight: 600;">Discount Applied:</td>
               <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; color: #16A34A; font-weight: 700;">-<?php echo format_price($order['discount']); ?></td>
             </tr>
           <?php endif; ?>
+          <?php if ($order_gst['has_taxable_items']): ?>
           <?php if (!empty($order_gst['has_multiple_rates'])): ?>
             <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
               <tr>
@@ -5448,6 +5573,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
               <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #17243A;">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%):</td>
               <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order_gst['total_gst'] ?? 0); ?></td>
             </tr>
+          <?php endif; ?>
           <?php endif; ?>
           <?php if (($order['delivery_fee'] ?? 0) > 0): ?>
             <tr>
@@ -5535,7 +5661,7 @@ if (!function_exists('generate_order_invoice_pdf')) {
         $order_items = $stmt_items->fetchAll();
 
         $logos = get_active_logos();
-        $order_gst = get_order_gst_summary($order, $order_items);
+        $order_gst = get_order_gst_display_summary($order, $order_items);
         $has_transport = !empty($order['transport_from']) || 
                          !empty($order['transport_to']) || 
                          !empty($order['transport_name']) || 

@@ -255,6 +255,7 @@ if ($action === 'remove') {
 
     if ($is_ajax) {
         $totals = calculate_cart_totals();
+        $displayTotals = get_gst_display_summary($totals);
         $cart_count = get_cart_count();
         $items = get_cart_contents();
 
@@ -288,8 +289,8 @@ if ($action === 'remove') {
         }
 
         $rates_data = [];
-        if (!empty($totals['rates_breakdown'])) {
-            foreach ($totals['rates_breakdown'] as $r) {
+        if (!empty($displayTotals['rates_breakdown'])) {
+            foreach ($displayTotals['rates_breakdown'] as $r) {
                 $rates_data[] = [
                     'rate'                      => $r['rate'],
                     'rate_label'                => $r['rate_label'],
@@ -318,16 +319,17 @@ if ($action === 'remove') {
             'items_summary_text' => $items_summary_text,
             'subtotal' => $totals['subtotal'],
             'subtotal_formatted' => format_price($totals['subtotal']),
-            'taxable_amount' => $totals['taxable_amount'],
-            'taxable_amount_formatted' => format_price($totals['taxable_amount']),
-            'has_multiple_rates' => !empty($totals['has_multiple_rates']),
+            'taxable_amount' => $displayTotals['taxable_amount'],
+            'taxable_amount_formatted' => format_price($displayTotals['taxable_amount']),
+            'has_taxable_items' => $displayTotals['has_taxable_items'],
+            'has_multiple_rates' => !empty($displayTotals['has_multiple_rates']),
             'rates_breakdown' => $rates_data,
-            'cgst' => $totals['cgst'],
-            'cgst_formatted' => format_price($totals['cgst']),
-            'sgst' => $totals['sgst'],
-            'sgst_formatted' => format_price($totals['sgst']),
-            'total_gst' => $totals['total_gst'],
-            'total_gst_formatted' => format_price($totals['total_gst']),
+            'cgst' => $displayTotals['cgst'],
+            'cgst_formatted' => format_price($displayTotals['cgst']),
+            'sgst' => $displayTotals['sgst'],
+            'sgst_formatted' => format_price($displayTotals['sgst']),
+            'total_gst' => $displayTotals['total_gst'],
+            'total_gst_formatted' => format_price($displayTotals['total_gst']),
             'company_gstin' => $totals['gstin'],
             'discount' => $totals['discount'],
             'discount_formatted' => format_price($totals['discount']),

@@ -20,6 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = sanitize($_POST['name']);
     $slug = strtolower(trim(preg_replace('/[^A-Za-z0-9-]+/', '-', $name)));
     $description = sanitize($_POST['description']);
+    $gst_treatment = in_array($_POST['gst_treatment'] ?? '', ['Taxable', 'Exempted'], true)
+        ? $_POST['gst_treatment']
+        : 'Taxable';
     $status = isset($_POST['status']) ? 1 : 0;
 
     $image_path = isset($_POST['current_image']) ? $_POST['current_image'] : 'assets/images/categories/cat_single_line.webp';
@@ -37,12 +40,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($id > 0) {
-        $stmt = $db->prepare("UPDATE categories SET name=?, slug=?, description=?, image=?, status=? WHERE id=?");
-        $stmt->execute([$name, $slug, $description, $image_path, $status, $id]);
+        $stmt = $db->prepare("UPDATE categories SET name=?, slug=?, gst_treatment=?, description=?, image=?, status=? WHERE id=?");
+        $stmt->execute([$name, $slug, $gst_treatment, $description, $image_path, $status, $id]);
         set_flash('success', 'Category updated successfully.');
     } else {
-        $stmt = $db->prepare("INSERT INTO categories (name, slug, description, image, status) VALUES (?, ?, ?, ?, ?)");
-        $stmt->execute([$name, $slug, $description, $image_path, $status]);
+        $stmt = $db->prepare("INSERT INTO categories (name, slug, gst_treatment, description, image, status) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$name, $slug, $gst_treatment, $description, $image_path, $status]);
         set_flash('success', 'New category created successfully.');
     }
     header("Location: categories.php");
@@ -121,6 +124,7 @@ require_once __DIR__ . '/includes/admin_header.php';
         <tr class="table-light">
           <th>Image</th>
           <th>Category Name</th>
+          <th>GST Treatment</th>
           <th>Description</th>
           <th>Products</th>
           <th>Status</th>
@@ -130,7 +134,7 @@ require_once __DIR__ . '/includes/admin_header.php';
       <tbody>
         <?php if (empty($categories)): ?>
           <tr>
-            <td colspan="6" class="text-center py-5 text-muted">
+            <td colspan="7" class="text-center py-5 text-muted">
               <div class="py-4">
                 <i class="bi bi-tags fs-1 text-muted d-block mb-2"></i>
                 <h6 class="fw-bold text-navy mb-1">No categories found matching your search</h6>
@@ -144,6 +148,11 @@ require_once __DIR__ . '/includes/admin_header.php';
             <tr>
               <td><img src="../<?php echo htmlspecialchars($cat['image']); ?>" alt="" style="width: 44px; height: 44px; object-fit: contain;"></td>
               <td class="fw-bold text-navy"><?php echo htmlspecialchars($cat['name']); ?></td>
+              <td>
+                <span class="badge <?php echo $cat['gst_treatment'] === 'Exempted' ? 'bg-secondary' : 'bg-success'; ?>">
+                  <?php echo htmlspecialchars($cat['gst_treatment']); ?>
+                </span>
+              </td>
               <td class="small text-muted" style="max-width: 250px;"><?php echo htmlspecialchars($cat['description']); ?></td>
               <td><span class="badge bg-light text-dark border"><?php echo $cat['product_count']; ?> Notebooks</span></td>
               <td>
@@ -183,6 +192,13 @@ require_once __DIR__ . '/includes/admin_header.php';
             <input type="text" name="name" id="cat_name" class="form-control" required placeholder="Single Line">
           </div>
           <div class="mb-3">
+            <label class="form-label small fw-semibold">GST Treatment</label>
+            <select name="gst_treatment" id="cat_gst_treatment" class="form-select" required>
+              <option value="Taxable">Taxable</option>
+              <option value="Exempted">Exempted</option>
+            </select>
+          </div>
+          <div class="mb-3">
             <label class="form-label small fw-semibold">Description</label>
             <textarea name="description" id="cat_description" rows="2" class="form-control"></textarea>
           </div>
@@ -209,6 +225,7 @@ function resetCatForm() {
   document.getElementById('catModalTitle').innerText = 'Add Category';
   document.getElementById('cat_id').value = '0';
   document.getElementById('cat_name').value = '';
+  document.getElementById('cat_gst_treatment').value = 'Taxable';
   document.getElementById('cat_description').value = '';
   document.getElementById('cat_status').checked = true;
 }
@@ -217,6 +234,7 @@ function editCat(c) {
   document.getElementById('catModalTitle').innerText = 'Edit Category #' + c.id;
   document.getElementById('cat_id').value = c.id;
   document.getElementById('cat_name').value = c.name;
+  document.getElementById('cat_gst_treatment').value = c.gst_treatment || 'Taxable';
   document.getElementById('cat_description').value = c.description;
   document.getElementById('cat_current_image').value = c.image;
   document.getElementById('cat_status').checked = (c.status == 1);

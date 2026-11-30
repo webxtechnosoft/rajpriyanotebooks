@@ -447,8 +447,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 // Fetch active catalog products and variants for "+ Add Product" picker
 $catalog_products = $db->query("
-    SELECT p.id, p.name, p.sku, p.price, p.sale_price, p.pages, p.size, p.gst_rate, p.std_qty, p.brand_name
-    FROM products p 
+    SELECT p.id, p.name, p.sku, p.price, p.sale_price, p.pages, p.size, p.gst_rate, p.std_qty, p.brand_name,
+           c.gst_treatment AS category_gst_treatment
+    FROM products p
+    LEFT JOIN categories c ON c.id = p.category_id
     WHERE p.active = 1 
     ORDER BY p.name ASC
 ")->fetchAll(PDO::FETCH_ASSOC);
@@ -472,7 +474,7 @@ if ($quotation) {
 } elseif ($order) {
     $stmt_oi = $db->prepare("SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC");
     $stmt_oi->execute([$order['id']]);
-    $order_items = $stmt_oi->fetchAll();
+    $order_items = get_items_with_category_gst_treatment($stmt_oi->fetchAll());
 
     foreach ($order_items as $oi) {
         $vInfo = parse_variety_info($oi['ruling_type'] ?? '');
@@ -497,6 +499,7 @@ if ($quotation) {
             'discount' => 0.00,
             'total_price' => (float)$oi['total_price'],
             'gst_rate' => !empty($oi['gst_rate']) ? (float)$oi['gst_rate'] : 18.00,
+            'category_gst_treatment' => $oi['category_gst_treatment'] ?? 'Taxable',
             'taxable_amount' => !empty($oi['taxable_amount']) ? (float)$oi['taxable_amount'] : (float)$oi['total_price'],
             'gst_amount' => (float)($oi['gst_amount'] ?? 0),
             'cgst_amount' => (float)($oi['cgst_amount'] ?? 0),
@@ -984,7 +987,7 @@ require_once __DIR__ . '/includes/admin_header.php';
                   $origQty = (int)($it['original_quantity'] ?? $qty);
                   $isQtyModified = !$isCustomerRemoved && ($origQty !== $qty || ($it['customer_action'] ?? '') === 'modified');
                   ?>
-                  <tr class="quotation-item-row <?php echo $isCustomerRemoved ? 'table-danger-subtle' : ($isQtyModified ? 'table-warning-subtle' : ''); ?>" data-index="<?php echo $idx; ?>" data-customer-removed="<?php echo $isCustomerRemoved ? '1' : '0'; ?>">
+                  <tr class="quotation-item-row <?php echo $isCustomerRemoved ? 'table-danger-subtle' : ($isQtyModified ? 'table-warning-subtle' : ''); ?>" data-index="<?php echo $idx; ?>" data-customer-removed="<?php echo $isCustomerRemoved ? '1' : '0'; ?>" data-gst-treatment="<?php echo htmlspecialchars($it['category_gst_treatment'] ?? 'Taxable'); ?>">
                     <td>
                       <input type="hidden" name="items[<?php echo $idx; ?>][item_id]" value="<?php echo (int)($it['id'] ?? 0); ?>">
                       <input type="hidden" name="items[<?php echo $idx; ?>][product_id]" value="<?php echo htmlspecialchars($it['product_id'] ?? ''); ?>">
@@ -1042,7 +1045,9 @@ require_once __DIR__ . '/includes/admin_header.php';
                       <input type="number" step="0.01" min="0" name="items[<?php echo $idx; ?>][discount]" class="form-control form-control-sm text-end item-discount" value="<?php echo number_format($disc, 2, '.', ''); ?>" oninput="recalcRow(this)">
                     </td>
                     <td class="text-center">
-                      <span class="badge bg-info-subtle text-primary border border-primary-subtle fw-bold"><?php echo (float)$gstR; ?>%</span>
+                      <?php if (strcasecmp((string)($it['category_gst_treatment'] ?? 'Taxable'), 'Exempted') !== 0): ?>
+                        <span class="badge bg-info-subtle text-primary border border-primary-subtle fw-bold"><?php echo (float)$gstR; ?>%</span>
+                      <?php endif; ?>
                     </td>
                     <td class="text-end">
                       <span class="fw-bold text-navy fs-6 item-line-total-label">₹<?php echo number_format($lineTot, 2); ?></span>
@@ -1122,17 +1127,16 @@ require_once __DIR__ . '/includes/admin_header.php';
             </div>
           </div>
 
-          <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+          <div id="summaryTaxableRow" class="d-flex justify-content-between align-items-center py-2 border-bottom">
             <span class="text-secondary">Taxable Value (excluding GST):</span>
             <span class="fw-semibold text-dark" id="summaryTaxable">₹0.00</span>
           </div>
 
           <!-- Dynamic GST Breakdown Container -->
-          <div id="summaryGstBreakdown" class="py-2 border-bottom">
+          <div id="summaryGstBreakdown" class="py-2 border-bottom"></div>
             <!-- Dynamically populated via JavaScript -->
-          </div>
 
-          <div class="d-flex justify-content-between align-items-center py-2 border-bottom bg-gold-subtle p-2 rounded mt-2">
+          <div id="summaryTotalGstRow" class="d-flex justify-content-between align-items-center py-2 border-bottom bg-gold-subtle p-2 rounded mt-2">
             <span class="text-navy fw-bold fs-6">GST Included (not added again):</span>
             <span class="fw-bold text-navy fs-6" id="summaryTotalGst">₹0.00</span>
           </div>
@@ -1310,7 +1314,8 @@ require_once __DIR__ . '/includes/admin_header.php';
                       data-sale-price="<?php echo (float)($cp['sale_price'] ?? $cp['price']); ?>"
                       data-pages="<?php echo (int)$cp['pages']; ?>"
                       data-std-qty="<?php echo (int)($cp['std_qty'] ?? 1); ?>"
-                      data-gst="<?php echo (float)$cp['gst_rate']; ?>">
+                      data-gst="<?php echo (float)$cp['gst_rate']; ?>"
+                      data-gst-treatment="<?php echo htmlspecialchars($cp['category_gst_treatment'] ?? 'Taxable'); ?>">
                 <?php echo htmlspecialchars($cp['name']); ?> (<?php echo htmlspecialchars($cp['sku']); ?>) — <?php echo htmlspecialchars($cp['pages']); ?> Pages — ₹<?php echo number_format($cp['sale_price'] ?: $cp['price'], 2); ?>
               </option>
             <?php endforeach; ?>
@@ -1344,7 +1349,7 @@ require_once __DIR__ . '/includes/admin_header.php';
             <label class="form-label small fw-semibold text-navy">Unit / Wholesale Price (₹)</label>
             <input type="number" step="0.01" min="0.01" id="modalPrice" class="form-control form-control-sm text-end" value="0.00">
           </div>
-          <div class="col-md-6">
+          <div class="col-md-6" id="modalGstRateWrap">
             <label class="form-label small fw-semibold text-navy">GST Rate (%)</label>
             <input type="number" step="0.01" id="modalGst" class="form-control form-control-sm text-center" readonly style="background-color: #f8f9fa;">
           </div>
@@ -1376,6 +1381,7 @@ function onModalProductSelect() {
     if (!pid) {
         vContainer.style.display = 'none';
         detContainer.style.display = 'none';
+        document.getElementById('modalGstRateWrap').style.display = '';
         btnAdd.disabled = true;
         return;
     }
@@ -1384,6 +1390,8 @@ function onModalProductSelect() {
     const stdQty = parseInt(opt.getAttribute('data-std-qty') || 1, 10);
     const salePrice = parseFloat(opt.getAttribute('data-sale-price') || 0);
     const gstRate = parseFloat(opt.getAttribute('data-gst') || 18.0);
+    const gstTreatment = opt.getAttribute('data-gst-treatment') || 'Taxable';
+    document.getElementById('modalGstRateWrap').style.display = gstTreatment === 'Exempted' ? 'none' : '';
 
     const variants = catalogVariantsByProduct[pid] || [];
     vSelect.innerHTML = '';
@@ -1478,6 +1486,7 @@ function addProductToTable() {
     const prodName = pOpt.getAttribute('data-name');
     const pages = pOpt.getAttribute('data-pages') || 192;
     const gstRate = parseFloat(pOpt.getAttribute('data-gst') || 18.0);
+    const gstTreatment = pOpt.getAttribute('data-gst-treatment') || 'Taxable';
 
     const vSel = document.getElementById('modalVariantSelect');
     let variantId = '';
@@ -1510,6 +1519,7 @@ function addProductToTable() {
     tr.className = 'quotation-item-row';
     tr.setAttribute('data-index', idx);
     tr.setAttribute('data-customer-removed', '0');
+    tr.setAttribute('data-gst-treatment', gstTreatment);
     tr.innerHTML = `
         <td>
             <input type="hidden" name="items[${idx}][item_id]" value="0">
@@ -1557,7 +1567,7 @@ function addProductToTable() {
             <input type="number" step="0.01" min="0" name="items[${idx}][discount]" class="form-control form-control-sm text-end item-discount" value="0.00" oninput="recalcRow(this)">
         </td>
         <td class="text-center">
-            <span class="badge bg-info-subtle text-primary border border-primary-subtle fw-bold">${gstRate}%</span>
+            ${gstTreatment === 'Exempted' ? '' : `<span class="badge bg-info-subtle text-primary border border-primary-subtle fw-bold">${gstRate}%</span>`}
         </td>
         <td class="text-end">
             <span class="fw-bold text-navy fs-6 item-line-total-label">₹${lineTotal}</span>
@@ -1795,12 +1805,14 @@ function recalcAll() {
         const unitPrice = Math.max(0, parseFloat(row.querySelector('.item-unit-price').value || 0));
         const disc = Math.max(0, parseFloat(row.querySelector('.item-discount').value || 0));
         const gstRate = parseFloat(row.querySelector('.item-gst-rate').value || 18.0);
+        const isTaxable = row.getAttribute('data-gst-treatment') !== 'Exempted';
         const lineTotal = Math.max(0, Math.round(((unitPrice * qty) - disc) * 100) / 100);
 
         rawSubtotal += lineTotal;
         rowData.push({
             lineTotal: lineTotal,
-            gstRate: gstRate
+            gstRate: gstRate,
+            isTaxable: isTaxable
         });
     });
 
@@ -1809,6 +1821,8 @@ function recalcAll() {
 
     let totalTaxable = 0;
     let totalGst = 0;
+    let displayTaxable = 0;
+    let displayGst = 0;
     const ratesBreakdown = {};
 
     rowData.forEach(item => {
@@ -1826,7 +1840,9 @@ function recalcAll() {
         const itemCgst = Math.round((itemGst / 2) * 100) / 100;
         const itemSgst = Math.round((itemGst - itemCgst) * 100) / 100;
 
-        if (!ratesBreakdown[rateKey]) {
+        totalTaxable += lineTaxable;
+        totalGst += itemGst;
+        if (item.isTaxable && !ratesBreakdown[rateKey]) {
             ratesBreakdown[rateKey] = {
                 rate: item.gstRate,
                 taxable: 0,
@@ -1836,20 +1852,25 @@ function recalcAll() {
             };
         }
 
-        ratesBreakdown[rateKey].taxable += lineTaxable;
-        ratesBreakdown[rateKey].gst += itemGst;
-        ratesBreakdown[rateKey].cgst += itemCgst;
-        ratesBreakdown[rateKey].sgst += itemSgst;
-
-        totalTaxable += lineTaxable;
-        totalGst += itemGst;
+        if (item.isTaxable) {
+            ratesBreakdown[rateKey].taxable += lineTaxable;
+            ratesBreakdown[rateKey].gst += itemGst;
+            ratesBreakdown[rateKey].cgst += itemCgst;
+            ratesBreakdown[rateKey].sgst += itemSgst;
+            displayTaxable += lineTaxable;
+            displayGst += itemGst;
+        }
     });
 
     const grandTotal = Math.max(0, totalTaxable + totalGst + deliveryFee);
 
     document.getElementById('summarySubtotal').textContent = '₹' + rawSubtotal.toFixed(2);
-    document.getElementById('summaryTaxable').textContent = '₹' + totalTaxable.toFixed(2);
-    document.getElementById('summaryTotalGst').textContent = '₹' + totalGst.toFixed(2);
+    const hasTaxableItems = rowData.some(item => item.isTaxable);
+    document.getElementById('summaryTaxableRow').style.display = hasTaxableItems ? '' : 'none';
+    document.getElementById('summaryGstBreakdown').style.display = hasTaxableItems ? '' : 'none';
+    document.getElementById('summaryTotalGstRow').style.display = hasTaxableItems ? '' : 'none';
+    document.getElementById('summaryTaxable').textContent = '₹' + displayTaxable.toFixed(2);
+    document.getElementById('summaryTotalGst').textContent = '₹' + displayGst.toFixed(2);
     document.getElementById('summaryGrandTotal').textContent = '₹' + grandTotal.toFixed(2);
 
     // Build dynamic rate breakdown HTML
@@ -1872,9 +1893,6 @@ function recalcAll() {
         `;
     });
 
-    if (sortedRateKeys.length === 0) {
-        breakdownHtml = '<div class="small text-muted fst-italic">No taxable items</div>';
-    }
     gstBreakdownContainer.innerHTML = breakdownHtml;
 }
 

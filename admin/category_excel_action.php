@@ -24,14 +24,15 @@ if ($action === 'template') {
     fputcsv($output, [
         'Category ID',
         'Category Name',
+        'GST Treatment (Taxable/Exempted)',
         'Description',
         'Status (1=Active 0=Disabled)'
     ]);
 
     // Add example rows
-    fputcsv($output, ['', 'Single Line', 'Classic single ruled notebooks for everyday use.', '1']);
-    fputcsv($output, ['', 'Double Line', 'Double-ruled notebooks ideal for primary school students.', '1']);
-    fputcsv($output, ['', 'Four Line', 'Four-line notebooks perfect for handwriting practice.', '1']);
+    fputcsv($output, ['', 'Single Line', 'Taxable', 'Classic single ruled notebooks for everyday use.', '1']);
+    fputcsv($output, ['', 'Double Line', 'Taxable', 'Double-ruled notebooks ideal for primary school students.', '1']);
+    fputcsv($output, ['', 'Four Line', 'Taxable', 'Four-line notebooks perfect for handwriting practice.', '1']);
 
     fclose($output);
     exit();
@@ -41,7 +42,7 @@ if ($action === 'template') {
 // 2) Export Existing Categories as Excel/CSV
 // ─────────────────────────────────────────────────────────────────────────────
 if ($action === 'export') {
-    $stmt = $db->query("SELECT c.id, c.name, c.description, c.status, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) as product_count FROM categories c ORDER BY c.id ASC");
+    $stmt = $db->query("SELECT c.id, c.name, c.gst_treatment, c.description, c.status, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) as product_count FROM categories c ORDER BY c.id ASC");
     $categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     header('Content-Type: text/csv; charset=utf-8');
@@ -53,6 +54,7 @@ if ($action === 'export') {
     fputcsv($output, [
         'Category ID',
         'Category Name',
+        'GST Treatment',
         'Description',
         'Status (1=Active 0=Disabled)',
         'Product Count'
@@ -62,6 +64,7 @@ if ($action === 'export') {
         fputcsv($output, [
             $cat['id'],
             $cat['name'],
+            $cat['gst_treatment'],
             $cat['description'],
             $cat['status'],
             $cat['product_count']
@@ -115,6 +118,9 @@ if ($action === 'preview') {
             'name'                  => 'name',
             'category_name'         => 'name',
             'category'              => 'name',
+            'gst_treatment'         => 'gst_treatment',
+            'gst_treatment_taxable_exempted' => 'gst_treatment',
+            'tax_treatment'         => 'gst_treatment',
             'description'           => 'description',
             'desc'                  => 'description',
             'status'                => 'status',
@@ -157,6 +163,7 @@ if ($action === 'preview') {
         $name    = isset($row['name']) ? trim($row['name']) : '';
         $desc    = isset($row['description']) ? trim($row['description']) : '';
         $status  = isset($row['status']) && is_numeric($row['status']) ? (int)$row['status'] : 1;
+        $gstTreatment = isset($row['gst_treatment']) ? trim($row['gst_treatment']) : '';
 
         // Validate: name is required
         if (empty($name)) {
@@ -167,6 +174,10 @@ if ($action === 'preview') {
         if (!in_array($status, [0, 1])) {
             $errors[] = "Row {$rowNum}: Invalid status value '{$row['status']}'. Must be 0 or 1.";
             $status = 1;
+        }
+        if ($gstTreatment !== '' && !in_array($gstTreatment, ['Taxable', 'Exempted'], true)) {
+            $errors[] = "Row {$rowNum}: GST Treatment must be Taxable or Exempted.";
+            $gstTreatment = '';
         }
 
         // Duplicate name in same file
@@ -202,6 +213,9 @@ if ($action === 'preview') {
             if ((int)$status !== (int)$matchedCat['status']) {
                 $diffs['status'] = ['label' => 'Status', 'old' => $matchedCat['status'] ? 'Active' : 'Disabled', 'new' => $status ? 'Active' : 'Disabled'];
             }
+            if ($gstTreatment !== '' && $gstTreatment !== ($matchedCat['gst_treatment'] ?? 'Taxable')) {
+                $diffs['gst_treatment'] = ['label' => 'GST Treatment', 'old' => $matchedCat['gst_treatment'] ?? 'Taxable', 'new' => $gstTreatment];
+            }
 
             $action_type = !empty($errors) ? 'error' : (!empty($diffs) ? 'update' : 'unchanged');
             if ($action_type === 'update') $updateCount++;
@@ -214,7 +228,13 @@ if ($action === 'preview') {
                 'matched_id'   => $matchedCat['id'],
                 'cat_name'     => $matchedCat['name'],
                 'diffs'        => $diffs,
-                'update_payload' => ['id' => $matchedCat['id'], 'name' => $name ?: $matchedCat['name'], 'description' => $desc ?: $matchedCat['description'], 'status' => $status],
+                'update_payload' => [
+                    'id' => $matchedCat['id'],
+                    'name' => $name ?: $matchedCat['name'],
+                    'description' => $desc ?: $matchedCat['description'],
+                    'status' => $status,
+                    'gst_treatment' => $gstTreatment ?: ($matchedCat['gst_treatment'] ?? 'Taxable')
+                ],
                 'errors'       => $errors
             ];
         } else {
@@ -232,7 +252,7 @@ if ($action === 'preview') {
                 'matched_id'    => 0,
                 'cat_name'      => $name,
                 'diffs'         => [],
-                'insert_payload' => ['name' => $name, 'description' => $desc, 'status' => $status],
+                'insert_payload' => ['name' => $name, 'description' => $desc, 'status' => $status, 'gst_treatment' => $gstTreatment ?: 'Taxable'],
                 'errors'        => $errors
             ];
         }
@@ -290,8 +310,8 @@ if ($action === 'commit') {
             if ($item['action'] === 'update' && !empty($item['update_payload'])) {
                 $p = $item['update_payload'];
                 $slug = strtolower(trim(preg_replace('/[^A-Za-z0-9-]+/', '-', $p['name'])));
-                $stmt = $db->prepare("UPDATE categories SET name=?, slug=?, description=?, status=? WHERE id=?");
-                $stmt->execute([$p['name'], $slug, $p['description'], $p['status'], $p['id']]);
+                $stmt = $db->prepare("UPDATE categories SET name=?, slug=?, gst_treatment=?, description=?, status=? WHERE id=?");
+                $stmt->execute([$p['name'], $slug, $p['gst_treatment'], $p['description'], $p['status'], $p['id']]);
                 $updatedCount++;
             } elseif ($item['action'] === 'new' && !empty($item['insert_payload'])) {
                 $p = $item['insert_payload'];
@@ -304,8 +324,8 @@ if ($action === 'commit') {
                     $slug .= '-' . rand(100, 999);
                 }
 
-                $stmt = $db->prepare("INSERT INTO categories (name, slug, description, status, image) VALUES (?, ?, ?, ?, ?)");
-                $stmt->execute([$p['name'], $slug, $p['description'], $p['status'], 'assets/images/categories/cat_single_line.webp']);
+                $stmt = $db->prepare("INSERT INTO categories (name, slug, gst_treatment, description, status, image) VALUES (?, ?, ?, ?, ?, ?)");
+                $stmt->execute([$p['name'], $slug, $p['gst_treatment'], $p['description'], $p['status'], 'assets/images/categories/cat_single_line.webp']);
                 $insertedCount++;
             } else {
                 $skippedCount++;

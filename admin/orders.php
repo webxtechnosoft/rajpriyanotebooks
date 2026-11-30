@@ -638,11 +638,14 @@ if (!empty($orders)) {
               <?php endforeach; ?>
             </tbody>
             <tfoot>
-              <?php $order_gst = get_order_gst_summary($single_order, $single_items); ?>
+              <?php $order_gst = get_order_gst_display_summary($single_order, $single_items); ?>
+              <?php if ($order_gst['has_taxable_items']): ?>
               <tr><td colspan="8" class="text-end fw-semibold">Taxable Amount:</td><td class="text-end fw-semibold"><?php echo format_price($order_gst['taxable_amount']); ?></td></tr>
+              <?php endif; ?>
               <?php if ($single_order['discount'] > 0): ?>
                 <tr><td colspan="8" class="text-end text-success">Discount:</td><td class="text-end text-success">-<?php echo format_price($single_order['discount']); ?></td></tr>
               <?php endif; ?>
+              <?php if ($order_gst['has_taxable_items']): ?>
               <?php if (!empty($order_gst['has_multiple_rates'])): ?>
                 <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
                   <tr>
@@ -656,6 +659,7 @@ if (!empty($orders)) {
                 <tr><td colspan="8" class="text-end text-muted small">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%):</td><td class="text-end text-muted small"><?php echo format_price($order_gst['cgst']); ?></td></tr>
                 <tr><td colspan="8" class="text-end text-muted small">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%):</td><td class="text-end text-muted small"><?php echo format_price($order_gst['sgst']); ?></td></tr>
                 <tr><td colspan="8" class="text-end fw-semibold text-navy small">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%):</td><td class="text-end fw-semibold text-navy small"><?php echo format_price($order_gst['total_gst']); ?></td></tr>
+              <?php endif; ?>
               <?php endif; ?>
               <?php if ($single_order['delivery_fee'] > 0): ?>
                 <tr><td colspan="8" class="text-end">Delivery Fee:</td><td class="text-end"><?php echo format_price($single_order['delivery_fee']); ?></td></tr>
