@@ -311,7 +311,7 @@ require_once __DIR__ . '/includes/header.php';
           <span class="home-section-kicker"><i class="bi bi-award-fill me-1"></i> Quality is Our Motto</span>
           <h2 class="home-section-title mb-3">Built Around Better Notebook Solutions</h2>
           <p class="home-story-lead">
-            Established in <strong>1994</strong> by <strong>PRABU TRADER, Salem</strong>, <strong>RAJPRIYA NOTEBOOKS</strong> has been a trusted stationery manufacturing brand delivering high-quality notebooks across India for over 25 years.
+            Established in <strong>1994</strong> by <strong>PRABU TRADE, Salem</strong>, <strong>RAJPRIYA NOTEBOOKS</strong> has been a trusted stationery manufacturing brand delivering high-quality notebooks across India for over 25 years.
           </p>
           <p class="home-story-text">
             Crafted from reputed mill papers, our comprehensive portfolio includes Long Exercise Books, Student Notebooks, Hard Bind Records, Practical Journals, Registers, and Accounts Ledgers. Every product is engineered with precision ruling, reinforced binding, and smooth ink-resistant paper.

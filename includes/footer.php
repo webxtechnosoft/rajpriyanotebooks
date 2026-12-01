@@ -53,7 +53,7 @@ $logos = isset($logos) ? $logos : get_active_logos();
       <div class="col-lg-3 col-md-6 mb-4 mb-lg-0">
         <h5 class="footer-heading">Contact Us</h5>
         <div class="mb-3 text-white-50 small footer-contact-list">
-          <p class="mb-2 text-white-50"><strong class="text-white">Mfd. by:</strong> Prabu Trader, SALEM</p>
+          <p class="mb-2 text-white-50"><strong class="text-white">Mfd. by:</strong> Prabu Trade, SALEM</p>
           <p class="mb-2 text-white-50">
             <i class="bi bi-whatsapp text-success me-2 align-middle"></i>WhatsApp: <a href="https://wa.me/919842746472" target="_blank" rel="noopener noreferrer" class="footer-contact-link text-white fw-semibold">98427 46472</a>
           </p>
@@ -94,7 +94,7 @@ $logos = isset($logos) ? $logos : get_active_logos();
         </div>
         <div class="small text-white-50 d-flex align-items-center gap-1.5">
           <i class="bi bi-building text-warning"></i>
-          <span><strong>Prabu Trader</strong>, SALEM, Tamil Nadu, India</span>
+          <span><strong>Prabu Trade</strong>, SALEM, Tamil Nadu, India</span>
         </div>
       </div>
 

@@ -40,7 +40,7 @@ require_once __DIR__ . '/includes/header.php';
           </div>
           <h3 class="fw-bold text-navy mb-3">Why Every Great Idea Deserves Rajpriya</h3>
           <p class="text-secondary mb-3" style="font-size: 0.95rem; line-height: 1.6;">
-            Established in <strong>1994</strong> by <strong>PRABU TRADER, Salem</strong>, <strong>RAJPRIYA NOTEBOOKS</strong> has been a trusted brand delivering quality school and college notebooks across India for over 25 years.
+            Established in <strong>1994</strong> by <strong>PRABU TRADE, Salem</strong>, <strong>RAJPRIYA NOTEBOOKS</strong> has been a trusted brand delivering quality school and college notebooks across India for over 25 years.
           </p>
           <p class="text-secondary mb-4" style="font-size: 0.95rem; line-height: 1.6;">
             Made from high-quality reputed mill papers, our wide range of notebooks includes Long Exercise Books, Student Exercise Books, Hard Bind Notebooks, Practical Records, Drawing Books, Registers, Ledgers, and Stationery. Every product is crafted with proper ruling, binding, finishing, and timely delivery.

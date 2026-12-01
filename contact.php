@@ -80,7 +80,7 @@ require_once __DIR__ . '/includes/header.php';
           <div class="bg-warm-ivory p-3 rounded-circle text-gold fs-4"><i class="bi bi-building"></i></div>
           <div>
             <h6 class="fw-bold text-navy mb-1">Manufacturer</h6>
-            <p class="text-secondary small mb-0"><strong>Mfd. by:</strong><br>Prabu Trader, SALEM</p>
+            <p class="text-secondary small mb-0"><strong>Mfd. by:</strong><br>Prabu Trade, SALEM</p>
           </div>
         </div>
 
