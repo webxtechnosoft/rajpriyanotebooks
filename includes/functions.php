@@ -5352,7 +5352,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
             </div>
           </div>
           <div style="font-size: 0.76rem; color: #475569; line-height: 1.45; margin-top: 4px;">
-            <strong>Mfd. by: Prabu Trade</strong>, SALEM, Tamil Nadu, India &bull; <strong>GSTIN:</strong> <?php echo htmlspecialchars(COMPANY_GSTIN); ?><br>
+            <strong>Mfd. by: Prabu Trader</strong>, SALEM, Tamil Nadu, India &bull; <strong>GSTIN:</strong> <?php echo htmlspecialchars(COMPANY_GSTIN); ?><br>
             WhatsApp: 98427 46472 | Sales: 94433 46472 | Email: sales@rajpriyanotebooks.com | Web: www.rajpriyanotebooks.com
           </div>
         </div>
@@ -5595,7 +5595,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
           This is a computer generated order receipt. For any questions, contact sales@rajpriyanotebooks.com.
         </div>
         <div style="text-align: center; color: #17243A; min-width: 150px;">
-          <div style="font-weight: 700; margin-bottom: 4px; font-size: 0.85rem; color: #17243A;">Prabu Trade</div>
+          <div style="font-weight: 700; margin-bottom: 4px; font-size: 0.85rem; color: #17243A;">Prabu Trader</div>
           <div style="height: 65px; display: flex; align-items: center; justify-content: center; margin: 2px 0;">
             <img src="<?php echo htmlspecialchars($signatureSrc); ?>" alt="Authorized Signature" style="max-height: 65px; max-width: 140px; width: auto; height: auto; object-fit: contain; display: block; margin: 0 auto;">
           </div>

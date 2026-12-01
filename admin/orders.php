@@ -721,7 +721,7 @@ if (!empty($orders)) {
             For any billing queries, email sales@rajpriyanotebooks.com or call +91 98765 43210.
           </div>
           <div class="text-center" style="min-width: 150px;">
-            <div class="small fw-bold text-navy mb-1">Prabu Trade</div>
+            <div class="small fw-bold text-navy mb-1">Prabu Trader</div>
             <div class="d-flex align-items-center justify-content-center my-1" style="min-height: 65px;">
               <img src="<?php echo htmlspecialchars($signatureSrc); ?>" alt="Authorized Signature" style="max-height: 65px; max-width: 140px; width: auto; height: auto; object-fit: contain;">
             </div>
