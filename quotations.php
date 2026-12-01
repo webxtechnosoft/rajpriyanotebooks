@@ -620,7 +620,7 @@ require_once __DIR__ . '/includes/header.php';
                   </p>
                   <div class="mb-3">
                     <label class="form-label small fw-semibold text-navy">Reason for declining (Optional):</label>
-                    <textarea name="decline_reason" class="form-control" rows="3" placeholder="e.g. Price too high, need different ruling types, change in quantity..."></textarea>
+                    <textarea name="decline_reason" class="form-control" rows="3"></textarea>
                     <div class="form-text small text-muted">Providing a reason helps our sales team revise the quotation according to your budget and specifications.</div>
                   </div>
                 </div>
@@ -730,7 +730,7 @@ require_once __DIR__ . '/includes/header.php';
                     <label class="form-label small fw-semibold text-navy">
                       <i class="bi bi-chat-left-text me-1"></i> Note to Rajpriya Wholesale Manager (Optional):
                     </label>
-                    <textarea name="customer_notes" class="form-control" rows="3" placeholder="Explain your requested changes (e.g., reduce order size for unruled notebook, only need 300 pieces of 192pgs, budget adjustments...)"><?php echo htmlspecialchars($single_quotation['customer_notes'] ?? ''); ?></textarea>
+                    <textarea name="customer_notes" class="form-control" rows="3"><?php echo htmlspecialchars($single_quotation['customer_notes'] ?? ''); ?></textarea>
                   </div>
                 </div>
                 <div class="modal-footer bg-light">

@@ -451,7 +451,6 @@ require_once __DIR__ . '/includes/admin_header.php';
               <i class="bi bi-upc-scan fs-4"></i>
             </span>
             <input type="text" id="barcodeSimulatorInput" class="form-control border-0 font-monospace fw-bold text-navy" 
-                   placeholder="Scan or type barcode (e.g. PWR192SR32001 or PWR-192-SR)" 
                    autofocus autocomplete="off">
             <button class="btn btn-warning fw-bold px-3" type="button" onclick="testScannerLookup()">
               <i class="bi bi-search me-1"></i> Scan

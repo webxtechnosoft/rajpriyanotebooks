@@ -36,6 +36,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $state = sanitize($_POST['state'] ?? 'Tamil Nadu');
     $pincode = sanitize($_POST['pincode'] ?? '');
     $landmark = sanitize($_POST['landmark'] ?? '');
+    $transport_name = sanitize($_POST['transport_name'] ?? '');
+    $transport_branch = sanitize($_POST['transport_branch'] ?? '');
+    $transport_contact = sanitize($_POST['transport_contact'] ?? '');
     $gst_status = sanitize($_POST['gst_status'] ?? 'Not Registered');
     $gst_number = ($gst_status === 'Registered' && !empty($_POST['gst_number'])) ? strtoupper(trim($_POST['gst_number'])) : null;
 
@@ -44,12 +47,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             UPDATE users SET 
                 name = ?, phone = ?, email = ?, customer_type = ?,
                 address = ?, address_line2 = ?, area = ?, city = ?, district = ?, state = ?, pincode = ?, landmark = ?,
+                transport_name = ?, transport_branch = ?, transport_contact = ?,
                 gst_status = ?, gst_number = ?
             WHERE id = ?
         ");
         $stmt_up->execute([
             $name, $phone, $email, $customer_type,
             $address, $address_line2, $area, $city, $district, $state, $pincode, $landmark,
+            $transport_name, $transport_branch, $transport_contact,
             $gst_status, $gst_number,
             $cust_id
         ]);
@@ -389,6 +394,14 @@ require_once __DIR__ . '/includes/admin_header.php';
             No default shipping address recorded yet.
           </div>
         <?php endif; ?>
+        <?php if (!empty($customer_detail['transport_name']) || !empty($customer_detail['transport_branch']) || !empty($customer_detail['transport_contact'])): ?>
+          <div class="p-3 bg-light rounded-3 border mt-3">
+            <div class="fw-bold text-navy mb-1"><i class="bi bi-truck text-gold me-1"></i> Preferred Transport</div>
+            <?php if (!empty($customer_detail['transport_name'])): ?><div class="small">Service: <?php echo htmlspecialchars($customer_detail['transport_name']); ?></div><?php endif; ?>
+            <?php if (!empty($customer_detail['transport_branch'])): ?><div class="small">Branch: <?php echo htmlspecialchars($customer_detail['transport_branch']); ?></div><?php endif; ?>
+            <?php if (!empty($customer_detail['transport_contact'])): ?><div class="small">Contact: <?php echo htmlspecialchars($customer_detail['transport_contact']); ?></div><?php endif; ?>
+          </div>
+        <?php endif; ?>
       </div>
     </div>
 
@@ -666,6 +679,21 @@ require_once __DIR__ . '/includes/admin_header.php';
                 <input type="text" name="landmark" class="form-control" value="<?php echo htmlspecialchars($customer_detail['landmark'] ?? ''); ?>">
               </div>
 
+              <div class="col-md-4">
+                <label class="form-label small fw-bold text-navy">Preferred Transport Service</label>
+                <input type="text" name="transport_name" class="form-control" maxlength="150" value="<?php echo htmlspecialchars($customer_detail['transport_name'] ?? ''); ?>">
+              </div>
+
+              <div class="col-md-4">
+                <label class="form-label small fw-bold text-navy">Transport Branch</label>
+                <input type="text" name="transport_branch" class="form-control" maxlength="150" value="<?php echo htmlspecialchars($customer_detail['transport_branch'] ?? ''); ?>">
+              </div>
+
+              <div class="col-md-4">
+                <label class="form-label small fw-bold text-navy">Transport Contact</label>
+                <input type="text" name="transport_contact" class="form-control" maxlength="50" value="<?php echo htmlspecialchars($customer_detail['transport_contact'] ?? ''); ?>">
+              </div>
+
               <div class="col-12 mt-2">
                 <div class="form-check p-3 bg-white rounded-3 border">
                   <input class="form-check-input" type="checkbox" name="regenerate_id" value="1" id="adminRegenerateId">
@@ -710,7 +738,6 @@ require_once __DIR__ . '/includes/admin_header.php';
         <div class="input-group">
           <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
           <input type="text" name="search" id="custSearchInput" class="form-control border-start-0 ps-0" 
-                 placeholder="Search by Customer ID (e.g. CUST00001), name, mobile phone, email, city, GST..." 
                  value="<?php echo htmlspecialchars($search); ?>">
           <?php if ($search !== ''): ?>
             <button type="button" class="btn btn-outline-secondary border-start-0" id="custClearInputBtn" title="Clear keyword">

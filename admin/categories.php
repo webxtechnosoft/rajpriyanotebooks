@@ -85,7 +85,6 @@ require_once __DIR__ . '/includes/admin_header.php';
       <div class="input-group">
         <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
         <input type="text" name="search" id="catSearchInput" class="form-control border-start-0 ps-0" 
-               placeholder="Search categories by name (e.g. Long Exercise, Drawing, Student, Ledgers)..." 
                value="<?php echo htmlspecialchars($search); ?>">
         <?php if ($search !== ''): ?>
           <button type="button" class="btn btn-outline-secondary border-start-0" id="catClearBtn" title="Clear search">

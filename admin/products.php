@@ -1938,7 +1938,7 @@ function submitRenameBrand(event) {
 
             <div class="col-md-3">
               <label class="form-label small fw-semibold">GSM * (e.g. 58, 70 GSM)</label>
-              <input type="number" name="gsm" id="prod_gsm" class="form-control" required value="70" placeholder="e.g. 58">
+              <input type="number" name="gsm" id="prod_gsm" class="form-control" required value="70">
             </div>
             <div class="col-md-4">
               <label class="form-label small fw-semibold">Paper Type</label>
@@ -2083,7 +2083,7 @@ function submitRenameBrand(event) {
         <div class="modal-body p-4">
           <div class="mb-3">
             <label class="form-label small fw-bold">Category Name *</label>
-            <input type="text" class="form-control" id="quick_cat_name" required placeholder="e.g. Drawing Books, College Registers">
+            <input type="text" class="form-control" id="quick_cat_name" required>
             <div class="form-text small text-muted">Checked for uniqueness. Avoids duplicate categories.</div>
           </div>
           <div class="mb-2">
@@ -2295,10 +2295,10 @@ function appendProductVariantRow(variant) {
     <input type="hidden" name="variants[${index}][id]" value="${parseInt(row.id, 10) || 0}">
     <input type="hidden" name="variants[${index}][delete]" value="0" class="js-variant-delete-flag">
     <td>
-      <input type="text" name="variants[${index}][variety]" class="form-control form-control-sm text-uppercase fw-semibold" placeholder="e.g. SR" maxlength="40" required value="${escapeHtml(row.variety || '')}">
+      <input type="text" name="variants[${index}][variety]" class="form-control form-control-sm text-uppercase fw-semibold" maxlength="40" required value="${escapeHtml(row.variety || '')}">
     </td>
     <td>
-      <input type="text" name="variants[${index}][variety_display]" class="form-control form-control-sm" placeholder="e.g. Ruled" maxlength="100" required value="${escapeHtml(row.variety_display || '')}">
+      <input type="text" name="variants[${index}][variety_display]" class="form-control form-control-sm" maxlength="100" required value="${escapeHtml(row.variety_display || '')}">
     </td>
     <td class="text-center">
       <input type="number" name="variants[${index}][bundle_qty]" class="form-control form-control-sm text-center fw-bold js-variant-bundle-qty" min="1" step="1" required value="${bundleQty}" title="Bundle Count (Pcs per Bundle)">

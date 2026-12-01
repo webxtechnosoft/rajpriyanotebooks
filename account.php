@@ -48,6 +48,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $state = sanitize($_POST['state'] ?? 'Tamil Nadu');
     $pincode = sanitize($_POST['pincode'] ?? '');
     $landmark = sanitize($_POST['landmark'] ?? '');
+    $transport_name = sanitize($_POST['transport_name'] ?? '');
+    $transport_branch = sanitize($_POST['transport_branch'] ?? '');
+    $transport_contact = sanitize($_POST['transport_contact'] ?? '');
 
     // GST Registration Option
     $gst_registration = trim($_POST['gst_registration'] ?? 'Not Registered');
@@ -106,6 +109,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 state = ?,
                 pincode = ?,
                 landmark = ?,
+                transport_name = ?,
+                transport_branch = ?,
+                transport_contact = ?,
                 gst_status = ?,
                 gst_number = ?
             WHERE id = ?
@@ -123,6 +129,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $state,
             $pincode,
             $landmark,
+            $transport_name,
+            $transport_branch,
+            $transport_contact,
             $gst_status,
             $gst_number,
             $customer_id
@@ -258,7 +267,7 @@ require_once __DIR__ . '/includes/header.php';
           </div>
           <div>
             <button type="button" id="toggleAddressBtn" class="btn btn-outline-gold btn-sm fw-semibold" onclick="toggleEditAddress()">
-              <i class="bi bi-pencil-square me-1"></i> <span id="toggleAddressBtnText"><?php echo $has_saved_address ? 'Edit Address' : 'Add Saved Address'; ?></span>
+              <i class="bi bi-pencil-square me-1"></i> <span id="toggleAddressBtnText"><?php echo $has_saved_address ? 'Edit Profile & Transport' : 'Add Saved Address & Transport'; ?></span>
             </button>
           </div>
         </div>
@@ -315,6 +324,14 @@ require_once __DIR__ . '/includes/header.php';
                     </div>
                     <?php if (!empty($customer['landmark'])): ?>
                       <div class="text-muted fst-italic mt-1"><i class="bi bi-compass me-1"></i> Landmark: <?php echo htmlspecialchars($customer['landmark']); ?></div>
+                    <?php endif; ?>
+                    <?php if (!empty($customer['transport_name']) || !empty($customer['transport_branch']) || !empty($customer['transport_contact'])): ?>
+                      <div class="mt-3 pt-2 border-top">
+                        <div class="text-uppercase small fw-bold text-gold mb-1"><i class="bi bi-truck me-1"></i> Preferred Transport</div>
+                        <?php if (!empty($customer['transport_name'])): ?><div>Service: <?php echo htmlspecialchars($customer['transport_name']); ?></div><?php endif; ?>
+                        <?php if (!empty($customer['transport_branch'])): ?><div>Branch: <?php echo htmlspecialchars($customer['transport_branch']); ?></div><?php endif; ?>
+                        <?php if (!empty($customer['transport_contact'])): ?><div>Contact: <?php echo htmlspecialchars($customer['transport_contact']); ?></div><?php endif; ?>
+                      </div>
                     <?php endif; ?>
                   </div>
                 </div>
@@ -376,7 +393,7 @@ require_once __DIR__ . '/includes/header.php';
               <div class="row g-3">
                 <div class="col-md-12">
                   <label class="form-label small fw-semibold">Address Line 1 (Door No. / Street / Building) <span class="text-danger">*</span></label>
-                  <input type="text" name="address" class="form-control" required value="<?php echo htmlspecialchars($customer['address'] ?? ''); ?>" placeholder="e.g. 12 Main Road, Gandhi Nagar">
+                  <input type="text" name="address" class="form-control" required value="<?php echo htmlspecialchars($customer['address'] ?? ''); ?>">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold">Address Line 2 <span class="text-muted fw-normal">(Optional)</span></label>
@@ -384,15 +401,15 @@ require_once __DIR__ . '/includes/header.php';
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold">Area / Locality <span class="text-danger">*</span></label>
-                  <input type="text" name="area" class="form-control" required value="<?php echo htmlspecialchars($customer['area'] ?? ''); ?>" placeholder="e.g. Anna Nagar, Near Bus Stand">
+                  <input type="text" name="area" class="form-control" required value="<?php echo htmlspecialchars($customer['area'] ?? ''); ?>">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold">City <span class="text-danger">*</span></label>
-                  <input type="text" name="city" class="form-control" required value="<?php echo htmlspecialchars($customer['city'] ?? ''); ?>" placeholder="e.g. Madurai">
+                  <input type="text" name="city" class="form-control" required value="<?php echo htmlspecialchars($customer['city'] ?? ''); ?>">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold">District <span class="text-danger">*</span></label>
-                  <input type="text" id="accountDistrict" name="district" class="form-control" required value="<?php echo htmlspecialchars($customer['district'] ?? ''); ?>" placeholder="e.g. Madurai">
+                  <input type="text" id="accountDistrict" name="district" class="form-control" required value="<?php echo htmlspecialchars($customer['district'] ?? ''); ?>">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold">State <span class="text-danger">*</span></label>
@@ -400,16 +417,38 @@ require_once __DIR__ . '/includes/header.php';
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold">Pincode <span class="text-danger">*</span></label>
-                  <input type="text" id="accountPincode" name="pincode" class="form-control" required pattern="[0-9]{6}" title="6-digit pincode" value="<?php echo htmlspecialchars($customer['pincode'] ?? ''); ?>" placeholder="e.g. 625001">
+                  <input type="text" id="accountPincode" name="pincode" class="form-control" required pattern="[0-9]{6}" title="6-digit pincode" value="<?php echo htmlspecialchars($customer['pincode'] ?? ''); ?>">
                 </div>
                 <div class="col-md-12">
                   <label class="form-label small fw-semibold">Landmark <span class="text-muted fw-normal">(Optional)</span></label>
-                  <input type="text" name="landmark" class="form-control" value="<?php echo htmlspecialchars($customer['landmark'] ?? ''); ?>" placeholder="e.g. Opposite Government High School">
+                  <input type="text" name="landmark" class="form-control" value="<?php echo htmlspecialchars($customer['landmark'] ?? ''); ?>">
                 </div>
               </div>
             </div>
 
-            <!-- SECTION 3: BUSINESS / TAX INFORMATION -->
+            <!-- SECTION 3: PREFERRED TRANSPORT -->
+            <div class="mb-4">
+              <h6 class="fw-bold text-navy mb-3 pb-1 border-bottom text-uppercase small letter-spacing-1">
+                <i class="bi bi-truck text-gold me-1"></i> Preferred Transport Details
+              </h6>
+              <p class="text-muted small">These details will be suggested automatically in the admin transport form for your orders.</p>
+              <div class="row g-3">
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Transport Service Name</label>
+                  <input type="text" name="transport_name" class="form-control" maxlength="150" value="<?php echo htmlspecialchars($customer['transport_name'] ?? ''); ?>">
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Transport Branch</label>
+                  <input type="text" name="transport_branch" class="form-control" maxlength="150" value="<?php echo htmlspecialchars($customer['transport_branch'] ?? ''); ?>">
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Transport Contact Number</label>
+                  <input type="tel" name="transport_contact" class="form-control" maxlength="50" value="<?php echo htmlspecialchars($customer['transport_contact'] ?? ''); ?>">
+                </div>
+              </div>
+            </div>
+
+            <!-- SECTION 4: BUSINESS / TAX INFORMATION -->
             <div class="mb-4">
               <h6 class="fw-bold text-navy mb-3 pb-1 border-bottom text-uppercase small letter-spacing-1">
                 <i class="bi bi-file-earmark-text text-gold me-1"></i> GST Registration & Tax Information
@@ -445,14 +484,14 @@ require_once __DIR__ . '/includes/header.php';
                 </label>
                 <div class="input-group">
                   <span class="input-group-text bg-light text-navy fw-bold small"><i class="bi bi-shield-check text-gold"></i></span>
-                  <input type="text" name="gst_number" id="account_gst_input" class="form-control text-uppercase font-monospace fw-bold" maxlength="15" value="<?php echo htmlspecialchars($current_gstin_val); ?>" placeholder="e.g. 33AAAAA0000A1Z5" autocomplete="off">
+                  <input type="text" name="gst_number" id="account_gst_input" class="form-control text-uppercase font-monospace fw-bold" maxlength="15" value="<?php echo htmlspecialchars($current_gstin_val); ?>" autocomplete="off">
                 </div>
                 <div class="form-text small text-muted">Standard 15-character Indian GSTIN (e.g. 33AAAAA0000A1Z5).</div>
                 <div id="account_gst_feedback" class="small text-danger mt-1 fw-semibold" style="display: none;"></div>
               </div>
             </div>
 
-            <!-- SECTION 4: CUSTOMER ID REGENERATION OPTION -->
+            <!-- SECTION 5: CUSTOMER ID REGENERATION OPTION -->
             <div class="mb-4">
               <div class="p-3 bg-light rounded-3 border">
                 <div class="form-check">
@@ -539,7 +578,7 @@ function toggleEditAddress() {
     } else {
         form.style.display = 'none';
         if (view) view.style.display = 'block';
-        btnText.textContent = '<?php echo $has_saved_address ? "Edit Address" : "Add Saved Address"; ?>';
+        btnText.textContent = '<?php echo $has_saved_address ? "Edit Profile & Transport" : "Add Saved Address & Transport"; ?>';
     }
 }
 

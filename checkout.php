@@ -29,6 +29,8 @@ $current_customer = get_current_customer();
 $has_saved_address = !empty($current_customer['address']) && !empty($current_customer['city']) && !empty($current_customer['pincode']);
 
 $errors = [];
+$payment_method = '';
+$allowed_payment_terms = ['Advance', 'Immediate', '7 Days', '15 Days', '30 Days'];
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $name = sanitize($_POST['name'] ?? '');
@@ -63,12 +65,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $gst_number = null; // Do not retain stale GSTIN
     }
 
-    $payment_method = sanitize($_POST['payment_method'] ?? 'Cash On Delivery');
+    $payment_method = isset($_POST['payment_method']) && is_string($_POST['payment_method'])
+        ? trim($_POST['payment_method'])
+        : '';
     $save_address = isset($_POST['save_address']) && $_POST['save_address'] == '1';
 
     // Validation: Name, Phone, Address, City, State, Pincode are mandatory. Email is OPTIONAL.
     if (empty($name) || empty($phone) || empty($address) || empty($city) || empty($state) || empty($pincode)) {
         $errors[] = "Please fill in all mandatory shipping fields.";
+    }
+
+    if (!in_array($payment_method, $allowed_payment_terms, true)) {
+        $errors[] = "Please select a payment term before placing your order.";
     }
 
     // Validate Email if provided
@@ -117,7 +125,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?, ?)
             ");
             
-            $payment_status = ($payment_method === 'UPI / Online') ? 'Paid' : 'Pending';
+            $payment_status = 'Pending';
 
             $stmt->execute([
                 $order_number, $user_id, $customer_code, $cust_type_final, $name, $email, $phone,
@@ -432,7 +440,7 @@ require_once __DIR__ . '/includes/header.php';
               <div class="row g-3">
                 <div class="col-md-12">
                   <label class="form-label small fw-semibold">Address Line 1 (Door No. / Street) <span class="text-danger">*</span></label>
-                  <textarea name="address" rows="2" class="form-control" required placeholder="e.g. 12 Main Road, Gandhi Nagar"><?php echo htmlspecialchars($_POST['address'] ?? ($current_customer['address'] ?? '')); ?></textarea>
+                  <textarea name="address" rows="2" class="form-control" required><?php echo htmlspecialchars($_POST['address'] ?? ($current_customer['address'] ?? '')); ?></textarea>
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold">Address Line 2 <span class="text-muted fw-normal">(Optional)</span></label>
@@ -440,15 +448,15 @@ require_once __DIR__ . '/includes/header.php';
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold">Area / Locality <span class="text-danger">*</span></label>
-                  <input type="text" name="area" class="form-control" required value="<?php echo htmlspecialchars($_POST['area'] ?? ($current_customer['area'] ?? '')); ?>" placeholder="e.g. Anna Nagar">
+                  <input type="text" name="area" class="form-control" required value="<?php echo htmlspecialchars($_POST['area'] ?? ($current_customer['area'] ?? '')); ?>">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold">City <span class="text-danger">*</span></label>
-                  <input type="text" name="city" class="form-control" required value="<?php echo htmlspecialchars($_POST['city'] ?? ($current_customer['city'] ?? '')); ?>" placeholder="e.g. Madurai">
+                  <input type="text" name="city" class="form-control" required value="<?php echo htmlspecialchars($_POST['city'] ?? ($current_customer['city'] ?? '')); ?>">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold">District <span class="text-danger">*</span></label>
-                  <input type="text" id="checkoutDistrict" name="district" class="form-control" required value="<?php echo htmlspecialchars($_POST['district'] ?? ($current_customer['district'] ?? '')); ?>" placeholder="e.g. Madurai">
+                  <input type="text" id="checkoutDistrict" name="district" class="form-control" required value="<?php echo htmlspecialchars($_POST['district'] ?? ($current_customer['district'] ?? '')); ?>">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold">State <span class="text-danger">*</span></label>
@@ -460,7 +468,7 @@ require_once __DIR__ . '/includes/header.php';
                 </div>
                 <div class="col-md-12">
                   <label class="form-label small fw-semibold">Landmark <span class="text-muted fw-normal">(Optional)</span></label>
-                  <input type="text" name="landmark" class="form-control" value="<?php echo htmlspecialchars($_POST['landmark'] ?? ($current_customer['landmark'] ?? '')); ?>" placeholder="e.g. Near Bus Stand">
+                  <input type="text" name="landmark" class="form-control" value="<?php echo htmlspecialchars($_POST['landmark'] ?? ($current_customer['landmark'] ?? '')); ?>">
                 </div>
               </div>
             </div>
@@ -501,7 +509,7 @@ require_once __DIR__ . '/includes/header.php';
                 </label>
                 <div class="input-group">
                   <span class="input-group-text bg-light text-navy fw-bold small"><i class="bi bi-shield-check text-gold"></i></span>
-                  <input type="text" name="gst_number" id="checkout_gst_input" class="form-control text-uppercase font-monospace fw-bold" maxlength="15" value="<?php echo htmlspecialchars($chk_saved_gstin); ?>" placeholder="e.g. 33AAAAA0000A1Z5" autocomplete="off">
+                  <input type="text" name="gst_number" id="checkout_gst_input" class="form-control text-uppercase font-monospace fw-bold" maxlength="15" value="<?php echo htmlspecialchars($chk_saved_gstin); ?>" autocomplete="off">
                 </div>
                 <div class="form-text small text-muted">Standard 15-character Indian GSTIN (e.g. 33AAAAA0000A1Z5).</div>
                 <div id="checkout_gst_feedback" class="small text-danger mt-1 fw-semibold" style="display: none;"></div>
@@ -521,23 +529,47 @@ require_once __DIR__ . '/includes/header.php';
 
         </div>
 
-        <!-- PAYMENT METHOD -->
+        <!-- PAYMENT TERMS -->
         <div class="bg-white p-4 rounded-3 border shadow-sm">
-          <h5 class="fw-bold text-navy mb-3"><i class="bi bi-credit-card text-gold me-2"></i> Payment Method</h5>
-          
+          <h5 class="fw-bold text-navy mb-3"><i class="bi bi-credit-card text-gold me-2"></i> Payment Terms</h5>
+
           <div class="form-check mb-2 p-3 border rounded-2">
-            <input class="form-check-input ms-0 me-2" type="radio" name="payment_method" id="payCOD" value="Cash On Delivery" checked>
-            <label class="form-check-label fw-semibold text-navy" for="payCOD">
-              Cash On Delivery (COD)
-              <div class="small text-muted font-normal">Pay with cash when your notebook package arrives at your doorstep.</div>
+            <input class="form-check-input ms-0 me-2" type="radio" name="payment_method" id="payAdvance" value="Advance" required <?php echo $payment_method === 'Advance' ? 'checked' : ''; ?>>
+            <label class="form-check-label fw-semibold text-navy" for="payAdvance">
+              Advance
+              <div class="small text-muted font-normal">Advance payment terms.</div>
+            </label>
+          </div>
+
+          <div class="form-check mb-2 p-3 border rounded-2">
+            <input class="form-check-input ms-0 me-2" type="radio" name="payment_method" id="payImmediate" value="Immediate" required <?php echo $payment_method === 'Immediate' ? 'checked' : ''; ?>>
+            <label class="form-check-label fw-semibold text-navy" for="payImmediate">
+              Immediate
+              <div class="small text-muted font-normal">Payment is due immediately when placing the order.</div>
+            </label>
+          </div>
+
+          <div class="form-check mb-2 p-3 border rounded-2">
+            <input class="form-check-input ms-0 me-2" type="radio" name="payment_method" id="pay7Days" value="7 Days" required <?php echo $payment_method === '7 Days' ? 'checked' : ''; ?>>
+            <label class="form-check-label fw-semibold text-navy" for="pay7Days">
+              7 Days
+              <div class="small text-muted font-normal">Payment is due within 7 days.</div>
+            </label>
+          </div>
+
+          <div class="form-check mb-2 p-3 border rounded-2">
+            <input class="form-check-input ms-0 me-2" type="radio" name="payment_method" id="pay15Days" value="15 Days" required <?php echo $payment_method === '15 Days' ? 'checked' : ''; ?>>
+            <label class="form-check-label fw-semibold text-navy" for="pay15Days">
+              15 Days
+              <div class="small text-muted font-normal">Payment is due within 15 days.</div>
             </label>
           </div>
 
           <div class="form-check p-3 border rounded-2">
-            <input class="form-check-input ms-0 me-2" type="radio" name="payment_method" id="payOnline" value="UPI / Online">
-            <label class="form-check-label fw-semibold text-navy" for="payOnline">
-              UPI / Online Payment (Razorpay / GPay / PhonePe)
-              <div class="small text-muted font-normal">Instant digital payment via UPI, Debit/Credit Card, or Net Banking.</div>
+            <input class="form-check-input ms-0 me-2" type="radio" name="payment_method" id="pay30Days" value="30 Days" required <?php echo $payment_method === '30 Days' ? 'checked' : ''; ?>>
+            <label class="form-check-label fw-semibold text-navy" for="pay30Days">
+              30 Days
+              <div class="small text-muted font-normal">Payment is due within 30 days.</div>
             </label>
           </div>
         </div>
@@ -659,12 +691,28 @@ require_once __DIR__ . '/includes/header.php';
             <i class="bi bi-shield-check text-gold me-1"></i>GSTIN: <strong class="text-navy"><?php echo htmlspecialchars($totals['gstin']); ?></strong>
           </div>
 
-          <button type="submit" class="btn btn-gold w-100 justify-content-center py-2 fs-6">Place Order Now <i class="bi bi-check-circle-fill ms-1"></i></button>
+          <button type="submit" id="placeOrderButton" class="btn btn-gold w-100 justify-content-center py-2 fs-6">Place Order Now <i class="bi bi-check-circle-fill ms-1"></i></button>
         </div>
       </div>
 
     </div>
   </form>
+</div>
+
+<div class="modal fade" id="paymentTermRequiredModal" tabindex="-1" aria-labelledby="paymentTermRequiredModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden" style="max-width: 430px; margin: 0 auto; font-family: Arial, sans-serif;">
+      <div class="modal-body text-center p-4 p-md-5 position-relative">
+        <button type="button" class="btn-close position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3" style="width: 68px; height: 68px; background: #FFF4D6; color: #B98522;">
+          <i class="bi bi-credit-card-2-front-fill fs-3"></i>
+        </div>
+        <h4 class="fw-bold text-navy mb-2" id="paymentTermRequiredModalLabel">Select a payment option</h4>
+        <p class="text-secondary mb-4">Choose one payment term to continue placing your order.</p>
+        <button type="button" class="btn btn-gold px-5 py-2 fw-bold rounded-3" data-bs-dismiss="modal">OK, got it</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -752,8 +800,17 @@ if (checkoutGstInput) {
 }
 
 const checkoutFormEl = document.getElementById('checkoutForm');
+const paymentTermInputs = document.querySelectorAll('input[name="payment_method"]');
+
 if (checkoutFormEl) {
     checkoutFormEl.addEventListener('submit', function(e) {
+        const paymentTermSelected = document.querySelector('input[name="payment_method"]:checked');
+        if (!paymentTermSelected) {
+            e.preventDefault();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('paymentTermRequiredModal')).show();
+            return;
+        }
+
         if (!validateCheckoutGST()) {
             e.preventDefault();
             // Ensure fields are visible so user can see error

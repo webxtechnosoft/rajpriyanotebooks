@@ -236,6 +236,33 @@ if ($view_id > 0) {
     $single_order = $stmt->fetch();
 
     if ($single_order) {
+        $customer_transport = null;
+        if (!empty($single_order['user_id'])) {
+            $stmt_customer_transport = $db->prepare("
+                SELECT transport_name, transport_branch, transport_contact
+                FROM users
+                WHERE id = ?
+                LIMIT 1
+            ");
+            $stmt_customer_transport->execute([(int)$single_order['user_id']]);
+            $customer_transport = $stmt_customer_transport->fetch();
+        }
+
+        if (!$customer_transport && !empty($single_order['customer_code'])) {
+            $stmt_customer_transport = $db->prepare("
+                SELECT transport_name, transport_branch, transport_contact
+                FROM users
+                WHERE customer_code = ?
+                   OR FIND_IN_SET(?, REPLACE(previous_customer_codes, ' ', '')) > 0
+                LIMIT 1
+            ");
+            $stmt_customer_transport->execute([
+                $single_order['customer_code'],
+                $single_order['customer_code']
+            ]);
+            $customer_transport = $stmt_customer_transport->fetch();
+        }
+
         $stmt_items = $db->prepare("SELECT * FROM order_items WHERE order_id = ?");
         $stmt_items->execute([$single_order['id']]);
         $single_items = $stmt_items->fetchAll();
@@ -933,12 +960,12 @@ if (!empty($orders)) {
 
               <div class="col-md-4">
                 <label class="form-label small fw-bold text-navy mb-1">Expected Parcel Count</label>
-                <input type="number" name="expected_parcels" min="1" max="999" class="form-control form-control-sm bg-white" value="<?php echo htmlspecialchars($expected_parcels_val ?? ''); ?>" placeholder="e.g. 2">
+                <input type="number" name="expected_parcels" min="1" max="999" class="form-control form-control-sm bg-white" value="<?php echo htmlspecialchars($expected_parcels_val ?? ''); ?>">
               </div>
 
               <div class="col-md-4">
                 <label class="form-label small fw-bold text-navy mb-1">Actual Parcels Packed (Staff Input)</label>
-                <input type="number" name="actual_parcels" min="1" max="999" class="form-control form-control-sm bg-white fw-bold" value="<?php echo htmlspecialchars($actual_parcels_val ?? (count($existing_parcels) ?: '')); ?>" placeholder="e.g. 4">
+                <input type="number" name="actual_parcels" min="1" max="999" class="form-control form-control-sm bg-white fw-bold" value="<?php echo htmlspecialchars($actual_parcels_val ?? (count($existing_parcels) ?: '')); ?>">
               </div>
 
               <div class="col-md-4">
@@ -1092,15 +1119,15 @@ if (!empty($orders)) {
               <div class="row g-2 mb-3">
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold text-secondary mb-1">Parcel Weight (kg)</label>
-                  <input type="number" step="0.01" name="parcel_weight" class="form-control form-control-sm" placeholder="e.g. 12.50">
+                  <input type="number" step="0.01" name="parcel_weight" class="form-control form-control-sm">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label small fw-semibold text-secondary mb-1">Box Dimensions (Optional)</label>
-                  <input type="text" name="box_dimensions" class="form-control form-control-sm" placeholder="e.g. 40x30x20 cm">
+                  <input type="text" name="box_dimensions" class="form-control form-control-sm">
                 </div>
                 <div class="col-12">
                   <label class="form-label small fw-semibold text-secondary mb-1">Packing Remarks (Optional)</label>
-                  <input type="text" name="remarks" class="form-control form-control-sm" placeholder="e.g. Box 1 contains 50 Bundles of Unruled notebooks">
+                  <input type="text" name="remarks" class="form-control form-control-sm">
                 </div>
               </div>
 
@@ -1132,38 +1159,38 @@ if (!empty($orders)) {
           <div class="row g-2 mb-2">
             <div class="col-6">
               <label class="form-label small fw-semibold text-secondary mb-1">Sending From Location</label>
-              <input type="text" name="transport_from" class="form-control form-control-sm" placeholder="e.g. Madurai" value="<?php echo htmlspecialchars($single_order['transport_from'] ?? ''); ?>">
+              <input type="text" name="transport_from" class="form-control form-control-sm" value="<?php echo htmlspecialchars($single_order['transport_from'] ?? ''); ?>">
             </div>
             <div class="col-6">
               <label class="form-label small fw-semibold text-secondary mb-1">Receiving To Location</label>
-              <input type="text" name="transport_to" class="form-control form-control-sm" placeholder="e.g. Tirunelveli" value="<?php echo htmlspecialchars($single_order['transport_to'] ?? ''); ?>">
+              <input type="text" name="transport_to" class="form-control form-control-sm" value="<?php echo htmlspecialchars(!empty($single_order['transport_to']) ? $single_order['transport_to'] : ($single_order['city'] ?? '')); ?>">
             </div>
           </div>
 
           <div class="mb-2">
             <label class="form-label small fw-semibold text-secondary mb-1">Transport Service Name</label>
-            <input type="text" name="transport_name" class="form-control form-control-sm" placeholder="e.g. XYZ Transport" value="<?php echo htmlspecialchars($single_order['transport_name'] ?? ''); ?>">
+            <input type="text" name="transport_name" class="form-control form-control-sm" value="<?php echo htmlspecialchars(!empty($single_order['transport_name']) ? $single_order['transport_name'] : ($customer_transport['transport_name'] ?? '')); ?>">
           </div>
 
           <div class="row g-2 mb-2">
             <div class="col-6">
               <label class="form-label small fw-semibold text-secondary mb-1">Transport Branch</label>
-              <input type="text" name="transport_branch" class="form-control form-control-sm" placeholder="e.g. Tirunelveli Branch" value="<?php echo htmlspecialchars($single_order['transport_branch'] ?? ''); ?>">
+              <input type="text" name="transport_branch" class="form-control form-control-sm" value="<?php echo htmlspecialchars(!empty($single_order['transport_branch']) ? $single_order['transport_branch'] : ($customer_transport['transport_branch'] ?? '')); ?>">
             </div>
             <div class="col-6">
               <label class="form-label small fw-semibold text-secondary mb-1">Transport Contact No</label>
-              <input type="text" name="transport_contact" class="form-control form-control-sm" placeholder="e.g. +91 98765 43210" value="<?php echo htmlspecialchars($single_order['transport_contact'] ?? ''); ?>">
+              <input type="text" name="transport_contact" class="form-control form-control-sm" value="<?php echo htmlspecialchars(!empty($single_order['transport_contact']) ? $single_order['transport_contact'] : ($customer_transport['transport_contact'] ?? '')); ?>">
             </div>
           </div>
 
           <div class="row g-2 mb-2">
             <div class="col-6">
               <label class="form-label small fw-semibold text-secondary mb-1">LR / Parcel No</label>
-              <input type="text" name="transport_lr_number" class="form-control form-control-sm" placeholder="e.g. LR123456" value="<?php echo htmlspecialchars($single_order['transport_lr_number'] ?? ''); ?>">
+              <input type="text" name="transport_lr_number" class="form-control form-control-sm" value="<?php echo htmlspecialchars($single_order['transport_lr_number'] ?? ''); ?>">
             </div>
             <div class="col-6">
               <label class="form-label small fw-semibold text-secondary mb-1">Vehicle No (Optional)</label>
-              <input type="text" name="transport_vehicle_number" class="form-control form-control-sm" placeholder="e.g. TN58AB1234" value="<?php echo htmlspecialchars($single_order['transport_vehicle_number'] ?? ''); ?>">
+              <input type="text" name="transport_vehicle_number" class="form-control form-control-sm" value="<?php echo htmlspecialchars($single_order['transport_vehicle_number'] ?? ''); ?>">
             </div>
           </div>
 
@@ -1174,7 +1201,7 @@ if (!empty($orders)) {
 
           <div class="mb-3">
             <label class="form-label small fw-semibold text-secondary mb-1">Transport Remarks (Optional)</label>
-            <textarea name="transport_remarks" class="form-control form-control-sm" rows="2" placeholder="e.g. Handle with care"><?php echo htmlspecialchars($single_order['transport_remarks'] ?? ''); ?></textarea>
+            <textarea name="transport_remarks" class="form-control form-control-sm" rows="2"><?php echo htmlspecialchars($single_order['transport_remarks'] ?? ''); ?></textarea>
           </div>
 
           <button type="submit" class="btn text-white w-100 btn-sm fw-bold" style="background-color: #17243A; border-radius: 6px;">

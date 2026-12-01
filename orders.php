@@ -118,7 +118,7 @@ require_once __DIR__ . '/includes/header.php';
       <form action="track_order.php" method="GET">
         <div class="mb-3">
           <label class="form-label small fw-semibold">Enter Order #, Customer ID (e.g. AMB-SS-001), or Parcel #</label>
-          <input type="text" name="ord" class="form-control" placeholder="e.g. ORD-20261005-0001 or AMB-SS-001" required>
+          <input type="text" name="ord" class="form-control" required>
         </div>
         <button type="submit" class="btn btn-gold w-100 justify-content-center">Track Order & Dispatch Status</button>
       </form>

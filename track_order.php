@@ -583,7 +583,7 @@ require_once __DIR__ . '/includes/header.php';
           <label class="form-label small fw-semibold text-navy">Enter Order # (e.g. ORD-...), Parcel # (e.g. PCL-...), or Customer ID</label>
           <div class="input-group">
             <span class="input-group-text bg-light text-secondary"><i class="bi bi-search"></i></span>
-            <input type="text" name="ord" class="form-control" placeholder="e.g. ORD-20261005-0001 or PCL-20261008-0001" required value="<?php echo htmlspecialchars($search_term); ?>">
+            <input type="text" name="ord" class="form-control" required value="<?php echo htmlspecialchars($search_term); ?>">
             <button type="submit" class="btn btn-gold fw-bold px-4">Track</button>
           </div>
         </div>

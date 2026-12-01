@@ -584,7 +584,6 @@ $logos = get_active_logos();
                    class="form-control-custom" 
                    required 
                    autocomplete="name"
-                   placeholder="e.g. Kumar S" 
                    value="<?php echo isset($_POST['name']) ? htmlspecialchars($_POST['name']) : ''; ?>">
           </div>
         </div>
@@ -604,7 +603,6 @@ $logos = get_active_logos();
                    maxlength="10" 
                    inputmode="numeric"
                    title="Please enter a 10-digit mobile number" 
-                   placeholder="e.g. 9842746472" 
                    value="<?php echo isset($_POST['phone']) ? htmlspecialchars($_POST['phone']) : ''; ?>">
           </div>
         </div>
@@ -641,7 +639,6 @@ $logos = get_active_logos();
                    id="regDistrict" 
                    class="form-control-custom" 
                    autocomplete="address-level1"
-                   placeholder="e.g. Chennai, Salem, Madurai, Tirunelveli" 
                    value="<?php echo isset($_POST['district']) ? htmlspecialchars($_POST['district']) : ''; ?>">
           </div>
           <div class="text-muted mt-1" style="font-size: 0.725rem;">Optional. Customer ID uses the City / Town field.</div>
@@ -658,7 +655,6 @@ $logos = get_active_logos();
                    class="form-control-custom" 
                    required
                    autocomplete="address-level2"
-                   placeholder="e.g. Ambur, Chennai, Tirunelveli, Coimbatore" 
                    value="<?php echo isset($_POST['city']) ? htmlspecialchars($_POST['city']) : ''; ?>">
           </div>
           <div class="text-muted mt-1" style="font-size: 0.725rem;">The first 3 letters of your City / Town are used in your Customer ID.</div>
@@ -677,7 +673,6 @@ $logos = get_active_logos();
                    id="regEmail" 
                    class="form-control-custom" 
                    autocomplete="email"
-                   placeholder="e.g. customer@example.com" 
                    value="<?php echo isset($_POST['email']) ? htmlspecialchars($_POST['email']) : ''; ?>">
           </div>
           <div class="text-muted mt-1" style="font-size: 0.725rem;">You can register and order notebooks without an email.</div>

@@ -494,7 +494,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <div class="form-group-wrap">
           <label class="form-label-custom">Mobile Number or Email</label>
-          <input type="text" name="email" class="form-control-custom" required placeholder="e.g. 9876543210 or priya@example.com" value="<?php echo isset($_POST['email']) ? htmlspecialchars($_POST['email']) : ''; ?>">
+          <input type="text" name="email" class="form-control-custom" required value="<?php echo isset($_POST['email']) ? htmlspecialchars($_POST['email']) : ''; ?>">
         </div>
 
         <div class="form-group-wrap mb-4">

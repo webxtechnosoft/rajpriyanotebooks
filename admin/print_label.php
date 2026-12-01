@@ -1330,7 +1330,7 @@ if (empty($labels_to_print) && $order_id === 0) {
       <!-- Search Box -->
       <div class="<?php echo !empty($product_variants_dropdown) ? 'col-lg-2 col-md-4' : 'col-lg-4 col-md-4'; ?>">
         <label class="form-label small fw-semibold text-navy mb-1">Search Code / Variety</label>
-        <input type="text" name="search" class="form-control form-control-sm" placeholder="e.g. PWR-192, SR, Ruled, 400" value="<?php echo htmlspecialchars($search); ?>">
+        <input type="text" name="search" class="form-control form-control-sm" value="<?php echo htmlspecialchars($search); ?>">
       </div>
 
       <!-- Pack Qty Override -->

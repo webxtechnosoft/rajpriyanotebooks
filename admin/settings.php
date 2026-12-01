@@ -74,7 +74,7 @@ require_once __DIR__ . '/includes/admin_header.php';
 
         <div class="mb-3">
           <label class="form-label small fw-semibold">Admin WhatsApp Number (for Order Invoices & Alerts)</label>
-          <input type="text" name="settings[admin_whatsapp]" class="form-control" value="<?php echo htmlspecialchars(get_setting('admin_whatsapp', defined('ADMIN_WHATSAPP_NUMBER') ? ADMIN_WHATSAPP_NUMBER : '919842746472')); ?>" placeholder="e.g. 919842746472">
+          <input type="text" name="settings[admin_whatsapp]" class="form-control" value="<?php echo htmlspecialchars(get_setting('admin_whatsapp', defined('ADMIN_WHATSAPP_NUMBER') ? ADMIN_WHATSAPP_NUMBER : '919842746472')); ?>">
           <div class="form-text small text-muted">Country code required without +, spaces, brackets, or hyphens (e.g. 919842746472 for India).</div>
         </div>
 
@@ -124,7 +124,7 @@ require_once __DIR__ . '/includes/admin_header.php';
 
         <div class="mb-3">
           <label class="form-label small fw-semibold text-navy">WhatsApp Phone Number ID</label>
-          <input type="text" name="settings[whatsapp_phone_number_id]" class="form-control font-monospace fs-7" value="<?php echo htmlspecialchars(get_setting('whatsapp_phone_number_id', defined('WHATSAPP_PHONE_NUMBER_ID') ? WHATSAPP_PHONE_NUMBER_ID : '')); ?>" placeholder="e.g. 109283746501928" required>
+          <input type="text" name="settings[whatsapp_phone_number_id]" class="form-control font-monospace fs-7" value="<?php echo htmlspecialchars(get_setting('whatsapp_phone_number_id', defined('WHATSAPP_PHONE_NUMBER_ID') ? WHATSAPP_PHONE_NUMBER_ID : '')); ?>" required>
           <div class="form-text small text-muted">Found in Meta App Dashboard &gt; WhatsApp &gt; API Setup.</div>
         </div>
 
