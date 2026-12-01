@@ -1,15 +1,16 @@
 <?php
 /**
- * Tally ERP 9 / TallyPrime Product Master & Barcode Integration Exporter
+ * TallyPrime Product Master & Barcode Exporter
  * 
  * Supports:
- * - Full XML Master Import (Tally.ERP 9 & TallyPrime all releases via Import > Masters)
+ * - Full and sample Tally Stock Item master XML exports
  * - Sample XML Master Import (3 sample products for initial test mapping)
  * - Full CSV / Excel Master Import (TallyPrime 4.0+ & Excel tools)
  * - Sample CSV / Excel Master Import
  * - Interactive Admin UI with Live Barcode Scanner Simulator & Mapping Table
  */
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/TallyXml.php';
 require_admin_login();
 
 $db = getDB();
@@ -26,11 +27,14 @@ function get_tally_mapped_products($db, $limit_sample = false) {
                p.sku as prod_sku, 
                p.pages as prod_pages, 
                p.price as prod_price, 
+               p.stock as prod_stock,
                p.mrp as prod_mrp, 
-               p.gst_rate, 
-               c.name as category_name
-        FROM product_variants pv
-        JOIN products p ON pv.product_id = p.id
+               p.std_qty as prod_bundle_qty,
+               p.gst_rate as product_gst_rate,
+               c.name as category_name,
+               c.gst_treatment as category_gst_treatment
+        FROM products p
+        LEFT JOIN product_variants pv ON pv.product_id = p.id
         LEFT JOIN categories c ON p.category_id = c.id
     ";
     
@@ -45,37 +49,39 @@ function get_tally_mapped_products($db, $limit_sample = false) {
 
     $mapped = [];
     foreach ($rows as $v) {
-        $pPages = !empty($v['page_count']) ? $v['page_count'] : (!empty($v['prod_pages']) ? $v['prod_pages'] : 192);
-        $cleanPages = preg_replace('/[^0-9]/', '', (string)$pPages) ?: '192';
-        $vDisplay = !empty($v['variety_display']) ? $v['variety_display'] : (!empty($v['variety']) ? $v['variety'] : 'Ruled');
+        $pPages = !empty($v['page_count']) ? $v['page_count'] : $v['prod_pages'];
+        $cleanPages = preg_replace('/[^0-9]/', '', (string)$pPages);
+        $vDisplay = !empty($v['variety_display']) ? $v['variety_display'] : (string)($v['variety'] ?? '');
         if (strcasecmp($vDisplay, 'Micro Point') === 0) {
             $vDisplay = 'Maths Plain';
         }
-        $vCode = strtoupper(trim((string)$v['variety']));
+        $vCode = strtoupper(trim((string)($v['variety'] ?? '')));
+        $productCode = !empty($v['product_code']) ? $v['product_code'] : $v['prod_sku'];
         
-        $shorthand = get_variant_shorthand_code($v['product_code'], $v['prod_name'], $cleanPages, $vCode);
-        $productTitle = format_bundle_label_product_title($v['prod_name'], $cleanPages, $vDisplay, $vCode);
+        $shorthand = get_variant_shorthand_code($productCode, $v['prod_name'], $cleanPages, $vCode);
+        $productTitle = TallyXml::stockItemName($v['prod_name'], $cleanPages, $vDisplay, $vCode);
         
-        $bundleQty = $v['bundle_qty'] > 0 ? (int)$v['bundle_qty'] : 320;
-        $rate = $v['selling_price'] > 0 ? (float)$v['selling_price'] : ($v['prod_price'] > 0 ? (float)$v['prod_price'] : 19.63);
-        $mrp = $v['prod_mrp'] > 0 ? (float)$v['prod_mrp'] : ($rate > 0 ? $rate : 20.00);
-        $gstRate = !empty($v['gst_rate']) ? (float)$v['gst_rate'] : 18.0;
+        $bundleQty = (int)($v['bundle_qty'] > 0 ? $v['bundle_qty'] : ($v['prod_bundle_qty'] ?? 0));
+        $rate = (float)($v['selling_price'] > 0 ? $v['selling_price'] : $v['prod_price']);
+        $mrp = $v['mrp'] !== null && $v['mrp'] !== '' ? (float)$v['mrp'] : ($v['prod_mrp'] !== null && $v['prod_mrp'] !== '' ? (float)$v['prod_mrp'] : null);
+        $gstRate = $v['gst_rate'] !== null && $v['gst_rate'] !== '' ? (float)$v['gst_rate'] : ($v['product_gst_rate'] !== null && $v['product_gst_rate'] !== '' ? (float)$v['product_gst_rate'] : null);
 
         // Deterministic unique barcodes & aliases
-        $primaryBarcode = format_bundle_barcode_value($shorthand, $bundleQty, 1);
-        $std400Barcode  = format_bundle_barcode_value($shorthand, 400, 1);
+        $primaryBarcode = $bundleQty > 0 ? format_bundle_barcode_value($shorthand, $bundleQty, 1) : '';
+        $std400Barcode  = $bundleQty > 0 ? format_bundle_barcode_value($shorthand, 400, 1) : '';
         $cleanAlpha     = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $shorthand));
         
         // Comprehensive list of aliases to ensure Tally matches no matter what is scanned
+        $skuVariantAlias = $vCode !== '' ? $v['prod_sku'] . '-' . $vCode : '';
         $aliasCandidates = [
             $productTitle,
             $shorthand,
             $primaryBarcode,
             $std400Barcode,
             $cleanAlpha,
-            $cleanAlpha . $bundleQty,
-            $v['product_code'],
-            $v['prod_sku'] . '-' . $vCode
+            $bundleQty > 0 ? $cleanAlpha . $bundleQty : '',
+            $productCode,
+            $skuVariantAlias
         ];
 
         $uniqueAliases = [];
@@ -87,28 +93,29 @@ function get_tally_mapped_products($db, $limit_sample = false) {
         }
 
         $mapped[] = [
-            'variant_id'      => (int)$v['id'],
+            'variant_id'      => (int)($v['id'] ?? 0),
             'product_id'      => (int)$v['parent_product_id'],
             'item_name'       => $productTitle,
             'shorthand'       => $shorthand,
             'primary_barcode' => $primaryBarcode,
             'std400_barcode'  => $std400Barcode,
             'clean_alpha'     => $cleanAlpha,
-            'db_code'         => $v['product_code'],
+            'db_code'         => $productCode,
             'aliases'         => $uniqueAliases,
             'alias_string'    => implode(', ', array_slice($uniqueAliases, 1)),
-            'category'        => !empty($v['category_name']) ? $v['category_name'] : 'Student Exercise Book - Laminated',
+            'category'        => (string)($v['category_name'] ?? ''),
             'pages'           => $cleanPages,
             'variety'         => $vDisplay,
             'variety_code'    => $vCode,
             'bundle_qty'      => $bundleQty,
-            'stock_qty'       => (int)($v['stock'] ?? 0),
+            'stock_qty'       => (int)($v['stock'] ?? $v['prod_stock']),
             'rate'            => $rate,
             'mrp'             => $mrp,
             'gst_rate'        => $gstRate,
-            'hsn_code'        => '4820',
+            'gst_treatment'   => (string)($v['category_gst_treatment'] ?? ''),
+            'hsn_code'        => '',
             'base_unit'       => 'NOS',
-            'alt_unit'        => 'BDL'
+            'alt_unit'        => $bundleQty > 0 ? 'BDL' : ''
         ];
     }
 
@@ -116,115 +123,122 @@ function get_tally_mapped_products($db, $limit_sample = false) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 1) Export XML (Compatible with ALL Tally versions: Tally.ERP 9 & TallyPrime)
+// 1) Export Tally Stock Item master XML
 // ─────────────────────────────────────────────────────────────────────────────
 if ($action === 'xml' || $action === 'xml_sample') {
     $isSample = ($action === 'xml_sample');
     $items = get_tally_mapped_products($db, $isSample);
 
-    $filename = $isSample 
-        ? 'rajpriya_tally_sample_stock_items_' . date('Ymd') . '.xml'
-        : 'rajpriya_tally_all_stock_items_' . date('Ymd') . '.xml';
+    if (empty($items)) {
+        TallyXml::fail('no products or variants were found.');
+    }
 
+    $stockItemNames = [];
+    foreach ($items as $item) {
+        if (trim($item['item_name']) === '' || trim($item['category']) === '') {
+            TallyXml::fail('a product or its Stock Group category is missing a name.');
+        }
+        if ($item['variant_id'] > 0 && trim($item['variety']) === '' && trim($item['variety_code']) === '') {
+            TallyXml::fail('a product variant is missing its variant name and code.');
+        }
+        if (isset($stockItemNames[$item['item_name']])) {
+            TallyXml::fail('multiple product variants map to the same Tally Stock Item name: ' . $item['item_name'] . '.');
+        }
+        $stockItemNames[$item['item_name']] = true;
+        if (!in_array($item['gst_treatment'], ['Taxable', 'Exempted'], true)) {
+            TallyXml::fail('a product category has no supported GST treatment.');
+        }
+        if ($item['gst_treatment'] === 'Taxable') {
+            if ($item['gst_rate'] === null || $item['gst_rate'] < 0) {
+                TallyXml::fail('a taxable product is missing a valid GST rate.');
+            }
+        }
+    }
+
+    list($dom, $requestData) = TallyXml::createImport('All Masters');
+
+    $unitMessage = TallyXml::appendMessage($dom, $requestData);
+    $unit = TallyXml::append($dom, $unitMessage, 'UNIT');
+    $unit->setAttribute('NAME', 'NOS');
+    $unit->setAttribute('ACTION', 'Create');
+    TallyXml::append($dom, $unit, 'NAME', 'NOS');
+    TallyXml::append($dom, $unit, 'ISSIMPLEUNIT', 'Yes');
+    TallyXml::append($dom, $unit, 'DECIMALPLACES', '0');
+    $hasBundleUnit = count(array_filter($items, function ($item) {
+        return (int)$item['bundle_qty'] > 0;
+    })) > 0;
+    if ($hasBundleUnit) {
+        $bundleUnitMessage = TallyXml::appendMessage($dom, $requestData);
+        $bundleUnit = TallyXml::append($dom, $bundleUnitMessage, 'UNIT');
+        $bundleUnit->setAttribute('NAME', 'BDL');
+        $bundleUnit->setAttribute('ACTION', 'Create');
+        TallyXml::append($dom, $bundleUnit, 'NAME', 'BDL');
+        TallyXml::append($dom, $bundleUnit, 'ISSIMPLEUNIT', 'Yes');
+        TallyXml::append($dom, $bundleUnit, 'DECIMALPLACES', '0');
+    }
+
+    $categoriesSeen = [];
+    foreach ($items as $item) {
+        $category = trim($item['category']);
+        if (isset($categoriesSeen[$category])) {
+            continue;
+        }
+        $categoriesSeen[$category] = true;
+
+        $message = TallyXml::appendMessage($dom, $requestData);
+        $stockGroup = TallyXml::append($dom, $message, 'STOCKGROUP');
+        $stockGroup->setAttribute('NAME', $category);
+        $stockGroup->setAttribute('ACTION', 'Create');
+        TallyXml::append($dom, $stockGroup, 'NAME', $category);
+        TallyXml::append($dom, $stockGroup, 'PARENT', 'Primary');
+    }
+
+    foreach ($items as $item) {
+        $message = TallyXml::appendMessage($dom, $requestData);
+        $stockItem = TallyXml::append($dom, $message, 'STOCKITEM');
+        $stockItem->setAttribute('NAME', $item['item_name']);
+        $stockItem->setAttribute('ACTION', 'Create');
+
+        $nameList = TallyXml::append($dom, $stockItem, 'NAME.LIST');
+        $nameList->setAttribute('TYPE', 'String');
+        foreach ($item['aliases'] as $alias) {
+            TallyXml::append($dom, $nameList, 'NAME', $alias);
+        }
+
+        TallyXml::append($dom, $stockItem, 'PARENT', $item['category']);
+        TallyXml::append($dom, $stockItem, 'BASEUNITS', 'NOS');
+        if ($item['bundle_qty'] > 0) {
+            TallyXml::append($dom, $stockItem, 'ADDITIONALUNITS', 'BDL');
+            TallyXml::append($dom, $stockItem, 'DENOMINATOR', '1');
+            TallyXml::append($dom, $stockItem, 'CONVERSION', (string)$item['bundle_qty']);
+        }
+        TallyXml::append($dom, $stockItem, 'PARTNO', $item['db_code']);
+        TallyXml::append($dom, $stockItem, 'DESCRIPTION', $item['item_name']);
+        TallyXml::append($dom, $stockItem, 'GSTAPPLICABLE', 'Applicable');
+        TallyXml::append($dom, $stockItem, 'GSTTYPEOFSUPPLY', 'Goods');
+
+        $gstDetails = TallyXml::append($dom, $stockItem, 'GSTDETAILS.LIST');
+        TallyXml::append($dom, $gstDetails, 'TAXABILITY', $item['gst_treatment'] === 'Exempted' ? 'Exempt' : 'Taxable');
+
+        $stateDetails = TallyXml::append($dom, $gstDetails, 'STATEWISEDETAILS.LIST');
+        TallyXml::append($dom, $stateDetails, 'STATENAME', 'Any');
+        $rate = $item['gst_treatment'] === 'Exempted' ? 0 : (float)$item['gst_rate'];
+        foreach ([
+            'Central Tax' => $rate / 2,
+            'State Tax' => $rate / 2,
+            'Integrated Tax' => $rate
+        ] as $dutyHead => $dutyRate) {
+            $rateDetails = TallyXml::append($dom, $stateDetails, 'RATEDETAILS.LIST');
+            TallyXml::append($dom, $rateDetails, 'GSTRATEDUTYHEAD', $dutyHead);
+            TallyXml::append($dom, $rateDetails, 'GSTRATE', TallyXml::amount($dutyRate));
+        }
+    }
+
+    $filename = $isSample ? 'Tally_Products_Sample.xml' : 'Tally_Products.xml';
     header('Content-Type: application/xml; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
-
-    $dom = new DOMDocument('1.0', 'UTF-8');
-    $dom->formatOutput = true;
-
-    $envelope = $dom->createElement('ENVELOPE');
-    $dom->appendChild($envelope);
-
-    $header = $dom->createElement('HEADER');
-    $tallyRequest = $dom->createElement('TALLYREQUEST', 'Import Data');
-    $header->appendChild($tallyRequest);
-    $envelope->appendChild($header);
-
-    $body = $dom->createElement('BODY');
-    $importData = $dom->createElement('IMPORTDATA');
-    $body->appendChild($importData);
-    $envelope->appendChild($body);
-
-    $reqDesc = $dom->createElement('REQUESTDESC');
-    $reqDesc->appendChild($dom->createElement('REPORTNAME', 'All Masters'));
-    $staticVars = $dom->createElement('STATICVARIABLES');
-    $staticVars->appendChild($dom->createElement('SVCURRENTCOMPANY', 'Rajpriya Notebooks'));
-    $reqDesc->appendChild($staticVars);
-    $importData->appendChild($reqDesc);
-
-    $reqData = $dom->createElement('REQUESTDATA');
-    $importData->appendChild($reqData);
-
-    // Units of Measure (NOS & BDL)
-    foreach (['NOS' => '0', 'BDL' => '0'] as $uName => $dec) {
-        $tallyMsg = $dom->createElement('TALLYMESSAGE');
-        $tallyMsg->setAttribute('xmlns:UDF', 'TallyUDF');
-        $unit = $dom->createElement('UNIT');
-        $unit->setAttribute('NAME', $uName);
-        $unit->setAttribute('ACTION', 'Create');
-        $unit->appendChild($dom->createElement('NAME', $uName));
-        $unit->appendChild($dom->createElement('ISSIMPLEUNIT', 'Yes'));
-        $unit->appendChild($dom->createElement('DECIMALPLACES', $dec));
-        $tallyMsg->appendChild($unit);
-        $reqData->appendChild($tallyMsg);
-    }
-
-    // Stock Groups (Categories)
-    $categoriesSeen = [];
-    foreach ($items as $it) {
-        $cat = $it['category'];
-        if (!isset($categoriesSeen[$cat])) {
-            $categoriesSeen[$cat] = true;
-            $tallyMsg = $dom->createElement('TALLYMESSAGE');
-            $tallyMsg->setAttribute('xmlns:UDF', 'TallyUDF');
-            $stkGrp = $dom->createElement('STOCKGROUP');
-            $stkGrp->setAttribute('NAME', $cat);
-            $stkGrp->setAttribute('ACTION', 'Create');
-            $stkGrp->appendChild($dom->createElement('NAME', $cat));
-            $tallyMsg->appendChild($stkGrp);
-            $reqData->appendChild($tallyMsg);
-        }
-    }
-
-    // Stock Items
-    foreach ($items as $it) {
-        $tallyMsg = $dom->createElement('TALLYMESSAGE');
-        $tallyMsg->setAttribute('xmlns:UDF', 'TallyUDF');
-        
-        $stkItem = $dom->createElement('STOCKITEM');
-        $stkItem->setAttribute('NAME', $it['item_name']);
-        $stkItem->setAttribute('ACTION', 'Create');
-
-        // NAME.LIST contains Item Name + All Barcode Aliases
-        $nameList = $dom->createElement('NAME.LIST');
-        foreach ($it['aliases'] as $alias) {
-            $nameList->appendChild($dom->createElement('NAME', $alias));
-        }
-        $stkItem->appendChild($nameList);
-
-        $stkItem->appendChild($dom->createElement('PARENT', $it['category']));
-        $stkItem->appendChild($dom->createElement('BASEUNITS', 'NOS'));
-        $stkItem->appendChild($dom->createElement('ADDITIONALUNITS', 'BDL'));
-        $stkItem->appendChild($dom->createElement('PARTNO', $it['shorthand']));
-        $stkItem->appendChild($dom->createElement('DESCRIPTION', "{$it['item_name']}, Pack: {$it['bundle_qty']} NOS/BDL, Barcode: {$it['primary_barcode']}"));
-        $stkItem->appendChild($dom->createElement('ISBATCHWISEON', 'No'));
-        $stkItem->appendChild($dom->createElement('ISPERISHABLEON', 'No'));
-        
-        // GST & Statutory Fields
-        $stkItem->appendChild($dom->createElement('GSTAPPLICABLE', 'Applicable'));
-        $stkItem->appendChild($dom->createElement('GSTTYPEOFSUPPLY', 'Goods'));
-        $stkItem->appendChild($dom->createElement('HSNCODE', $it['hsn_code']));
-        $stkItem->appendChild($dom->createElement('RATEOFVAT', (string)$it['gst_rate']));
-
-        // Standard Selling Rate
-        $stdRateList = $dom->createElement('STANDARDPRICELIST.LIST');
-        $stdRateList->appendChild($dom->createElement('RATE', number_format($it['rate'], 2, '.', '') . '/NOS'));
-        $stkItem->appendChild($stdRateList);
-
-        $tallyMsg->appendChild($stkItem);
-        $reqData->appendChild($tallyMsg);
-    }
-
+    header('Pragma: no-cache');
+    header('Expires: 0');
     echo $dom->saveXML();
     exit();
 }
@@ -282,8 +296,8 @@ if ($action === 'csv' || $action === 'csv_sample') {
             $it['alt_unit'],
             $it['bundle_qty'],
             number_format($it['rate'], 2, '.', ''),
-            number_format($it['mrp'], 2, '.', ''),
-            $it['gst_rate'],
+            $it['mrp'] !== null ? number_format($it['mrp'], 2, '.', '') : '',
+            $it['gst_rate'] !== null ? $it['gst_rate'] : '',
             $it['hsn_code'],
             'Goods',
             $it['stock_qty']
@@ -313,11 +327,11 @@ require_once __DIR__ . '/includes/admin_header.php';
           <i class="bi bi-arrow-left me-1"></i> Excel Manager
         </a>
         <h3 class="fw-bold mb-0 text-navy" style="letter-spacing: -0.3px;">
-          <i class="bi bi-upc-scan text-gold me-2"></i>Tally Barcode & Product Master Integration
+          <i class="bi bi-upc-scan text-gold me-2"></i>TallyPrime Product Master XML Export
         </h3>
       </div>
       <p class="text-muted small mb-0 mt-1">
-        Seamlessly map Rajpriya physical bundle barcodes with Tally.ERP 9 and TallyPrime stock items.
+        Export existing product variants as Stock Item masters for review and import in TallyPrime.
       </p>
     </div>
 
@@ -325,21 +339,21 @@ require_once __DIR__ . '/includes/admin_header.php';
     <div class="d-flex gap-2">
       <div class="btn-group shadow-sm">
         <a href="tally_products_export.php?action=xml" class="btn text-white fw-bold btn-sm" style="background-color: #0F2C59;">
-          <i class="bi bi-file-earmark-code me-1.5 text-warning"></i> Export All to Tally XML (65 Items)
+          <i class="bi bi-file-earmark-code me-1.5 text-warning"></i> Download Products XML (Tally)
         </a>
         <button type="button" class="btn text-white btn-sm dropdown-toggle dropdown-toggle-split" style="background-color: #0b2244;" data-bs-toggle="dropdown" aria-expanded="false">
           <span class="visually-hidden">Toggle Dropdown</span>
         </button>
         <ul class="dropdown-menu dropdown-menu-end shadow border-0 py-2">
-          <li><h6 class="dropdown-header text-uppercase fw-bold text-muted small">Tally XML Format (All Tally Versions)</h6></li>
+          <li><h6 class="dropdown-header text-uppercase fw-bold text-muted small">Tally Masters XML</h6></li>
           <li>
             <a class="dropdown-item py-2" href="tally_products_export.php?action=xml_sample">
-              <i class="bi bi-check-circle text-success me-2"></i> Export Sample XML (3 Test Items)
+              <i class="bi bi-check-circle text-success me-2"></i> Download Sample Products XML
             </a>
           </li>
           <li>
             <a class="dropdown-item py-2" href="tally_products_export.php?action=xml">
-              <i class="bi bi-boxes text-primary me-2"></i> Export Complete XML (All 65 Variants)
+              <i class="bi bi-boxes text-primary me-2"></i> Download Complete Products XML
             </a>
           </li>
           <li><hr class="dropdown-divider"></li>
@@ -351,7 +365,7 @@ require_once __DIR__ . '/includes/admin_header.php';
           </li>
           <li>
             <a class="dropdown-item py-2" href="tally_products_export.php?action=csv">
-              <i class="bi bi-file-earmark-excel text-primary me-2"></i> Export Complete CSV (All 65 Variants)
+              <i class="bi bi-file-earmark-excel text-primary me-2"></i> Export Complete CSV (All Variants)
             </a>
           </li>
         </ul>
@@ -503,12 +517,12 @@ require_once __DIR__ . '/includes/admin_header.php';
               Tally XML Import (Recommended &bull; Zero Add-ons Required)
             </h6>
             <ol class="small text-muted ps-3 mb-0" style="line-height: 1.6;">
-              <li>Click <strong>Export to Tally XML</strong> at the top right to download <code>rajpriya_tally_all_stock_items.xml</code>.</li>
-              <li>Open <strong>Tally.ERP 9</strong> or <strong>TallyPrime</strong> and select your Company.</li>
-              <li><strong>In TallyPrime:</strong> Press <code>Alt + O</code> (Import) &gt; Select <strong>Masters</strong>.</li>
-              <li><strong>In Tally.ERP 9:</strong> Gateway of Tally &gt; <strong>Import of Data</strong> &gt; <strong>Masters</strong>.</li>
-              <li>Select file path <code>rajpriya_tally_all_stock_items.xml</code> and choose <em>"Modify with new data"</em>.</li>
-              <li>Tally will automatically create all Stock Groups, Units (`NOS`, `BDL`), and all 65 Stock Items with complete Barcode Aliases in seconds!</li>
+              <li>Open the intended company in TallyPrime before importing.</li>
+              <li>Click <strong>Download Products XML (Tally)</strong> to download <code>Tally_Products.xml</code>.</li>
+              <li>Open <strong>TallyPrime Release 7.1</strong> and select the intended Company.</li>
+              <li>Press <code>Alt + O</code> (Import) and select <strong>Masters</strong>.</li>
+              <li>Select the downloaded file, choose <em>"Modify with new data"</em> for same-named masters, and review Tally's import statistics and mapping errors.</li>
+              <li>Stock Groups and Stock Items are generated from the existing product and category data; current stock is not treated as opening stock.</li>
             </ol>
           </div>
         </div>

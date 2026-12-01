@@ -475,9 +475,14 @@ if (!empty($orders)) {
         <!-- 1. Invoice Top Header & Brand Logo -->
         <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-4">
           <div>
-            <img src="../<?php echo htmlspecialchars($logos['primary']); ?>" alt="Rajpriya Notebooks" style="height: 58px; object-fit: contain;" class="mb-2">
-            <h4 class="fw-bold text-navy mb-0">RAJPRIYA NOTEBOOKS</h4>
-            <div class="small text-muted fw-semibold">Quality Notebooks — Made for Better Learning</div>
+            <div class="d-flex align-items-center gap-3 mb-2">
+              <img src="../<?php echo htmlspecialchars($logos['primary']); ?>" alt="Raj Priya Notebooks" style="height: 58px; width: 58px; object-fit: contain;">
+              <div>
+                <div class="small fw-bold text-navy text-uppercase" style="letter-spacing: 1px;">Prabu Trader</div>
+                <h4 class="fw-bold text-navy mb-0">RAJ PRIYA NOTEBOOKS</h4>
+                <div class="small text-gold fw-semibold text-uppercase" style="letter-spacing: 0.5px;">Write Every Idea. Keep Every Thought.</div>
+              </div>
+            </div>
             <div class="small text-secondary mt-1">123, Station Road, Salem - 636001, Tamil Nadu | Phone: +91 98765 43210</div>
             <div class="small fw-bold text-navy mt-1">GSTIN: <?php echo htmlspecialchars(COMPANY_GSTIN); ?></div>
           </div>
@@ -618,8 +623,8 @@ if (!empty($orders)) {
                 <th class="text-center" style="width: 105px;">Product Code</th>
                 <th class="text-center" style="width: 95px;">Pcs / Bdl</th>
                 <th class="text-center" style="width: 100px;">Qty</th>
-                <th class="text-end" style="width: 110px;">Unit Price</th>
                 <th class="text-center" style="width: 110px;">Total Pieces</th>
+                <th class="text-end" style="width: 110px;">Single Piece Rate</th>
                 <th class="text-end" style="width: 110px;">Price</th>
                 <th class="text-end" style="width: 110px;">Total</th>
               </tr>
@@ -653,12 +658,12 @@ if (!empty($orders)) {
                   <td class="text-center"><code class="fw-bold text-navy" style="font-size: 0.825rem;"><?php echo htmlspecialchars($itemCode ?: '-'); ?></code></td>
                   <td class="text-center small text-muted"><?php echo $isBundle ? ($ppb . ' Pcs') : '1 (Loose)'; ?></td>
                   <td class="text-center fw-bold text-navy"><?php echo $qty; ?></td>
-                  <td class="text-end fw-semibold text-success"><?php echo format_price($singlePiecePrice); ?></td>
                   <td class="text-center fw-bold">
                     <span class="badge <?php echo $isBundle ? 'bg-gold text-navy' : 'bg-light text-dark border'; ?> fs-7">
                       <?php echo $totalPieces; ?> Pcs
                     </span>
                   </td>
+                  <td class="text-end fw-semibold text-success"><?php echo format_price($singlePiecePrice); ?></td>
                   <td class="text-end"><?php echo format_price($itm['price']); ?></td>
                   <td class="text-end fw-bold text-navy"><?php echo format_price($itm['total_price']); ?></td>
                 </tr>

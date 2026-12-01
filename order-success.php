@@ -76,7 +76,7 @@ function render_customer_tax_invoice_block($order, $order_items, $logos, $order_
     <div style="text-align: right; flex-shrink: 0; white-space: nowrap; display: flex; align-items: flex-start; gap: 10px; justify-content: flex-end;">
       <div>
         <span style="background: #17243A; color: #C89B3C; font-weight: 800; font-size: 0.75rem; padding: 4px 14px; border-radius: 20px; text-transform: uppercase; display: inline-block; margin-bottom: 6px; letter-spacing: 0.5px;">
-          OFFICIAL ORDER RECEIPT
+          TAX INVOICE
         </span>
         <div style="font-weight: 800; color: #17243A; font-size: 1.05rem; white-space: nowrap; line-height: 1.2;">
           Order #: <?php echo htmlspecialchars($order['order_number']); ?>
@@ -204,7 +204,7 @@ function render_customer_tax_invoice_block($order, $order_items, $logos, $order_
         <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center; vertical-align: middle;">Pcs / Bundle</th>
         <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 75px; text-align: center; vertical-align: middle;">Qty</th>
         <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center; vertical-align: middle;">Total Pieces</th>
-        <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: right; vertical-align: middle;">Unit Price</th>
+        <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: right; vertical-align: middle;">Single Piece Rate</th>
         <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 95px; text-align: right; vertical-align: middle;">Total Price</th>
       </tr>
     </thead>
@@ -440,8 +440,9 @@ if (isset($_GET['action']) && $_GET['action'] === 'download_invoice') {
       margin: 24px auto;
       background: #ffffff;
       padding: 24px;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
-      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(15,23,42,0.10);
+      border: 1px solid #E2E8F0;
+      border-radius: 10px;
     }
     @media print {
       .pdf-download-bar { display: none !important; }
@@ -890,7 +891,7 @@ require_once __DIR__ . '/includes/header.php';
               <th class="text-center align-middle" style="width: 105px; font-size: 0.78rem; text-transform: uppercase;">Pcs / Bundle</th>
               <th class="text-center align-middle" style="width: 110px; font-size: 0.78rem; text-transform: uppercase;">Qty</th>
               <th class="text-center align-middle" style="width: 115px; font-size: 0.78rem; text-transform: uppercase;">Total Pieces</th>
-              <th class="text-end align-middle" style="width: 115px; font-size: 0.78rem; text-transform: uppercase;">Unit Price</th>
+              <th class="text-end align-middle" style="width: 115px; font-size: 0.78rem; text-transform: uppercase;">Single Piece Rate</th>
               <th class="text-end align-middle" style="width: 125px; font-size: 0.78rem; text-transform: uppercase;">Total Price</th>
             </tr>
           </thead>

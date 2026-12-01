@@ -5341,48 +5341,63 @@ if (!function_exists('render_customer_tax_invoice_block')) {
             $signatureSrc = 'assets/images/signature.webp';
         }
         ?>
-      <!-- 1. Header & Brand Lockup -->
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2.5px solid #17243A; padding-bottom: 14px; margin-bottom: 16px;">
-        <div style="flex: 1; padding-right: 20px;">
-          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 6px;">
-            <img src="<?php echo htmlspecialchars($logoSrc); ?>" alt="Raj Priya Notebooks" style="height: 48px; object-fit: contain;">
-            <div>
-              <h2 style="font-weight: 800; color: #17243A; margin: 0; font-size: 1.35rem; letter-spacing: 0.5px; line-height: 1.2;">RAJ PRIYA NOTEBOOKS</h2>
-              <div style="font-size: 0.725rem; color: #C89B3C; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">Write Every Idea. Keep Every Thought.</div>
-            </div>
-          </div>
-          <div style="font-size: 0.76rem; color: #475569; line-height: 1.45; margin-top: 4px;">
-            <strong>Mfd. by: Prabu Trader</strong>, SALEM, Tamil Nadu, India &bull; <strong>GSTIN:</strong> <?php echo htmlspecialchars(COMPANY_GSTIN); ?><br>
-            WhatsApp: 98427 46472 | Sales: 94433 46472 | Email: sales@rajpriyanotebooks.com | Web: www.rajpriyanotebooks.com
-          </div>
-        </div>
-        
-        <div style="text-align: right; flex-shrink: 0; white-space: nowrap; display: flex; align-items: flex-start; gap: 10px; justify-content: flex-end;">
-          <div>
-            <span style="background: #17243A; color: #C89B3C; font-weight: 800; font-size: 0.75rem; padding: 4px 14px; border-radius: 20px; text-transform: uppercase; display: inline-block; margin-bottom: 6px; letter-spacing: 0.5px;">
-              OFFICIAL ORDER RECEIPT
-            </span>
-            <div style="font-weight: 800; color: #17243A; font-size: 1.05rem; white-space: nowrap; line-height: 1.2;">
-              Order #: <?php echo htmlspecialchars($order['order_number']); ?>
-            </div>
-            <div style="font-size: 0.775rem; color: #64748B; margin-top: 3px; white-space: nowrap;">
-              Date: <?php echo format_datetime($order['created_at']); ?>
-            </div>
-            <div style="font-size: 0.775rem; color: #17243A; font-weight: 600; margin-top: 3px; white-space: nowrap;">
-              Payment: <?php echo htmlspecialchars($order['payment_method'] ?? 'Wholesale Credit / Bank'); ?> 
-              <span style="color: #92400E; font-weight: 700;">(<?php echo htmlspecialchars($order['payment_status'] ?? 'Pending'); ?>)</span>
-            </div>
-          </div>
-          <?php 
-          $receipt_qr_link = get_order_tracking_url($order['order_number']);
-          $receipt_qr_img = generate_qr_code_image_url($receipt_qr_link, 130);
-          ?>
-          <div style="text-align: center;">
-            <img src="<?php echo $receipt_qr_img; ?>" alt="QR" style="width: 66px; height: 66px; border: 1px solid #CBD5E1; border-radius: 4px; padding: 2px; background: #fff;">
-            <div style="font-size: 0.525rem; color: #64748B; font-weight: 700; margin-top: 2px;">SCAN TO VERIFY</div>
-          </div>
-        </div>
-      </div>
+      <!-- 1. Professional Header -->
+      <?php
+      $receipt_qr_link = get_order_tracking_url($order['order_number']);
+      $receipt_qr_img = generate_qr_code_image_url($receipt_qr_link, 130);
+      ?>
+      <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px;">
+        <tr>
+          <td style="width: 68%; background: #17243A; padding: 12px 14px; vertical-align: middle;">
+            <table style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td style="width: 74px; vertical-align: middle;">
+                  <div style="width: 64px; height: 64px; background: #FFFFFF; border: 2px solid #C89B3C; border-radius: 50%; text-align: center; padding: 4px;">
+                    <img src="<?php echo htmlspecialchars($logoSrc); ?>" alt="Raj Priya Notebooks" style="width: 52px; height: 52px; object-fit: contain;">
+                  </div>
+                </td>
+                <td style="vertical-align: middle;">
+                  <div style="color: #FFFFFF; font-size: 0.78rem; line-height: 1.2; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; margin-bottom: 3px;">Prabu Trader</div>
+                  <div style="color: #FFFFFF; font-size: 1.42rem; line-height: 1.1; font-weight: 800; letter-spacing: 0.8px;">RAJ PRIYA NOTEBOOKS</div>
+                  <div style="color: #C89B3C; font-size: 0.66rem; line-height: 1.4; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; margin-top: 3px;">Write Every Idea. Keep Every Thought.</div>
+                </td>
+              </tr>
+            </table>
+          </td>
+          <td style="width: 32%; background: #F1F5F9; border: 2px solid #17243A; border-left: 0; padding: 9px 10px; text-align: right; vertical-align: middle;">
+            <div style="color: #17243A; font-size: 1.05rem; font-weight: 900; letter-spacing: 1px;">TAX INVOICE</div>
+            <div style="font-size: 0.72rem; color: #475569; margin-top: 4px;"><strong>Invoice:</strong> <?php echo htmlspecialchars($order['order_number']); ?></div>
+            <div style="font-size: 0.72rem; color: #475569; margin-top: 2px;"><strong>Date:</strong> <?php echo format_datetime($order['created_at']); ?></div>
+          </td>
+        </tr>
+      </table>
+      <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px;">
+        <tr>
+          <td style="width: 52%; color: #475569; font-size: 0.72rem; line-height: 1.5; vertical-align: middle;">
+            <strong style="color: #17243A;">Prabu Trader</strong>, SALEM, Tamil Nadu, India<br>
+            <strong>GSTIN:</strong> <?php echo htmlspecialchars(COMPANY_GSTIN); ?><br>
+            <strong>Phone:</strong> 98427 46472 / 94433 46472 &bull; sales@rajpriyanotebooks.com
+          </td>
+          <td style="width: 48%; text-align: right; vertical-align: middle;">
+            <table style="border-collapse: collapse; margin-left: auto;">
+              <tr>
+                <td style="padding-right: 8px; text-align: right;">
+                  <div style="font-size: 0.68rem; color: #64748B;"><strong>PAYMENT</strong></div>
+                  <div style="font-size: 0.76rem; color: #17243A; font-weight: 800; margin-top: 2px;">
+                    <?php echo htmlspecialchars($order['payment_method'] ?? 'Wholesale Credit / Bank'); ?>
+                  </div>
+                  <div style="font-size: 0.68rem; color: #92400E; font-weight: 800; margin-top: 2px;">
+                    <?php echo htmlspecialchars($order['payment_status'] ?? 'Pending'); ?>
+                  </div>
+                </td>
+                <td style="text-align: center;">
+                  <img src="<?php echo $receipt_qr_img; ?>" alt="QR" style="width: 58px; height: 58px; border: 1px solid #CBD5E1; padding: 2px; background: #fff;">
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
 
       <!-- 2. Customer & Shipping Address Grid -->
       <div style="display: flex; gap: 14px; margin-bottom: 16px; align-items: stretch;">
@@ -5488,7 +5503,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center; vertical-align: middle;">Pcs / Bundle</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 75px; text-align: center; vertical-align: middle;">Bundles</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center; vertical-align: middle;">Total Pieces</th>
-            <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: right; vertical-align: middle;">Unit Price</th>
+            <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: right; vertical-align: middle;">Single Piece Rate</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 95px; text-align: right; vertical-align: middle;">Total Price</th>
           </tr>
         </thead>
@@ -5502,6 +5517,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
             $itmQty = (int)$itm['quantity'];
             $itmPpb = !empty($itm['pieces_per_bundle']) ? (int)$itm['pieces_per_bundle'] : get_product_pieces_per_bundle($itm['product_id'], $itm['ruling_type'] ?? '', null);
             $itmTotalPieces = !empty($itm['total_pieces']) ? (int)$itm['total_pieces'] : ($itmIsBundle ? ($itmQty * $itmPpb) : $itmQty);
+            $itmSinglePiecePrice = (float)($itm['price'] ?? 0) / ($itmIsBundle ? max(1, $itmPpb) : 1);
           ?>
             <tr>
               <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; color: #64748B; font-weight: 600; vertical-align: middle;"><?php echo $p_sn++; ?></td>
@@ -5529,7 +5545,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
               <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; vertical-align: middle; font-weight: 700; color: #0F172A; font-size: 0.88rem; background: #F8FAFC;">
                 <?php echo $itmTotalPieces; ?> Pcs
               </td>
-              <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: right; vertical-align: middle;"><?php echo format_price($itm['price'] ?? 0); ?></td>
+              <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: right; vertical-align: middle;"><?php echo format_price($itmSinglePiecePrice); ?></td>
               <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: right; font-weight: 700; color: #17243A; vertical-align: middle;"><?php echo format_price($itm['total_price'] ?? 0); ?></td>
             </tr>
           <?php endforeach; ?>
@@ -5589,19 +5605,21 @@ if (!function_exists('render_customer_tax_invoice_block')) {
       </table>
 
       <!-- 4. Footer & Sign-off -->
-      <div style="display: flex; justify-content: space-between; align-items: flex-end; padding-top: 14px; border-top: 1.5px solid #CBD5E1; font-size: 0.775rem; margin-top: 20px;">
-        <div style="color: #64748B; max-width: 65%; line-height: 1.45;">
-          <strong style="color: #17243A;">Thank you for your business with Raj Priya Notebooks!</strong><br>
-          This is a computer generated order receipt. For any questions, contact sales@rajpriyanotebooks.com.
-        </div>
-        <div style="text-align: center; color: #17243A; min-width: 150px;">
-          <div style="font-weight: 700; margin-bottom: 4px; font-size: 0.85rem; color: #17243A;">Prabu Trader</div>
-          <div style="height: 65px; display: flex; align-items: center; justify-content: center; margin: 2px 0;">
-            <img src="<?php echo htmlspecialchars($signatureSrc); ?>" alt="Authorized Signature" style="max-height: 65px; max-width: 140px; width: auto; height: auto; object-fit: contain; display: block; margin: 0 auto;">
-          </div>
-          <div style="font-size: 0.7rem; color: #64748B;">(Authorized Signatory)</div>
-        </div>
-      </div>
+      <table style="width: 100%; border-collapse: collapse; border-top: 2px solid #17243A; margin-top: 18px; padding-top: 12px;">
+        <tr>
+          <td style="width: 68%; color: #64748B; font-size: 0.72rem; line-height: 1.45; vertical-align: bottom; padding-top: 10px;">
+            <strong style="color: #17243A; font-size: 0.78rem;">Thank you for your business with Raj Priya Notebooks!</strong><br>
+            This is a computer-generated tax invoice. Please retain this copy for your records.<br>
+            For support: sales@rajpriyanotebooks.com
+          </td>
+          <td style="width: 32%; text-align: center; color: #17243A; vertical-align: bottom; padding-top: 6px;">
+            <div style="font-size: 0.82rem; font-weight: 800;">Prabu Trader</div>
+            <img src="<?php echo htmlspecialchars($signatureSrc); ?>" alt="Authorized Signature" style="height: 56px; max-width: 140px; object-fit: contain; display: block; margin: 2px auto 0;">
+            <div style="border-top: 1px solid #94A3B8; width: 150px; margin: 2px auto 3px;"></div>
+            <div style="font-size: 0.68rem; color: #64748B;">Authorized Signatory</div>
+          </td>
+        </tr>
+      </table>
         <?php
         return ob_get_clean();
     }
@@ -5638,8 +5656,16 @@ if (!function_exists('generate_order_invoice_pdf')) {
         $targetPath = $invoicesDir . '/' . $filename;
         $fileUrl = (function_exists('get_site_url') ? get_site_url() : '') . '/uploads/invoices/' . $filename;
 
-        // Return existing PDF if already present and force regeneration is not requested
-        if (!$force_regenerate && file_exists($targetPath) && filesize($targetPath) > 1024) {
+        // Rebuild cached invoices when the invoice template has been updated.
+        $templateModifiedAt = filemtime(__FILE__);
+        $cachedInvoiceModifiedAt = file_exists($targetPath) ? filemtime($targetPath) : false;
+        if (
+            !$force_regenerate &&
+            $cachedInvoiceModifiedAt !== false &&
+            filesize($targetPath) > 1024 &&
+            $templateModifiedAt !== false &&
+            $cachedInvoiceModifiedAt >= $templateModifiedAt
+        ) {
             return [
                 'success'       => true,
                 'file_path'     => $targetPath,

@@ -308,7 +308,7 @@ require_once __DIR__ . '/includes/header.php';
               <div class="col-md-4 text-md-end">
                 <div class="small text-muted">Line total</div>
                 <div class="fs-5 fw-bold text-navy"><?php echo format_price($item['total_price']); ?></div>
-                <div class="small text-muted mt-1">Unit Price: <?php echo format_price($singlePiecePrice); ?></div>
+                <div class="small text-muted mt-1">Single Piece Rate: <?php echo format_price($singlePiecePrice); ?></div>
               </div>
             </div>
             <div class="row g-2 mt-2">
@@ -524,7 +524,7 @@ require_once __DIR__ . '/includes/header.php';
     <div style="text-align: right; display: flex; align-items: flex-start; gap: 12px; justify-content: flex-end;">
       <div>
         <span style="background: #17243A; color: #C89B3C; font-weight: 800; font-size: 0.75rem; padding: 4px 12px; border-radius: 20px; text-transform: uppercase; display: inline-block; margin-bottom: 6px;">
-          OFFICIAL ORDER RECEIPT
+          TAX INVOICE
         </span>
         <div style="font-weight: 800; color: #17243A; font-size: 1.1rem;">Order #: <?php echo htmlspecialchars($order['order_number']); ?></div>
         <div style="font-size: 0.775rem; color: #64748B;">Date: <?php echo format_datetime($order['created_at']); ?></div>
@@ -629,7 +629,7 @@ require_once __DIR__ . '/includes/header.php';
         <th style="border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center;">Pcs / Bdl</th>
         <th style="border: 1px solid #17243A; padding: 7px 6px; width: 75px; text-align: center;">Qty</th>
         <th style="border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center;">Total Pieces</th>
-        <th style="border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: right;">Unit Price</th>
+        <th style="border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: right;">Single Piece Rate</th>
         <th style="border: 1px solid #17243A; padding: 7px 6px; width: 95px; text-align: right;">Total Price</th>
       </tr>
     </thead>
