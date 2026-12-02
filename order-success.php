@@ -63,12 +63,17 @@ function render_customer_tax_invoice_block($order, $order_items, $logos, $order_
       <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 6px;">
         <img src="<?php echo htmlspecialchars($logoSrc); ?>" alt="Raj Priya Notebooks" style="height: 48px; object-fit: contain;">
         <div>
-          <h2 style="font-weight: 800; color: #17243A; margin: 0; font-size: 1.35rem; letter-spacing: 0.5px; line-height: 1.2;">RAJ PRIYA NOTEBOOKS</h2>
+          <div style="font-size: 24px; line-height: 1.2; font-weight: 800; color: #17243A; letter-spacing: 0.5px;">Prabu Trader</div>
+          <h2 style="font-weight: 800; color: #17243A; margin: 0; font-size: 22px; letter-spacing: 0.5px; line-height: 1.2;">RAJ PRIYA NOTEBOOKS</h2>
           <div style="font-size: 0.725rem; color: #C89B3C; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">Write Every Idea. Keep Every Thought.</div>
         </div>
       </div>
       <div style="font-size: 0.76rem; color: #475569; line-height: 1.45; margin-top: 4px;">
-        <strong>Mfd. by: Prabu Trader</strong>, SALEM, Tamil Nadu, India &bull; <strong>GSTIN:</strong> <?php echo htmlspecialchars(COMPANY_GSTIN); ?><br>
+        <strong>Address:</strong> 1/280, SVR COLONY,<br>
+        DHADHAGAPATTY, SALEM,<br>
+        <strong>BR:</strong> 9/61, STOREKADU, ANNAMALAI NAGAR,<br>
+        SEELANAICKENPATTI, SALEM – 636201.<br>
+        <strong>GSTIN:</strong> <?php echo htmlspecialchars(COMPANY_GSTIN); ?><br>
         WhatsApp: 98427 46472 | Sales: 94433 46472 | Email: sales@rajpriyanotebooks.com | Web: www.rajpriyanotebooks.com
       </div>
     </div>
@@ -200,7 +205,7 @@ function render_customer_tax_invoice_block($order, $order_items, $logos, $order_
       <tr style="text-align: left; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.5px; background: #17243A; color: #FFFFFF;">
         <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 28px; text-align: center; vertical-align: middle;">#</th>
         <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 8px; vertical-align: middle; line-height: 1.25;">Notebook Item &amp; Variety</th>
-        <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 100px; text-align: center; vertical-align: middle;">Product Code</th>
+        <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 100px; text-align: center; vertical-align: middle;">HSN-PRODUCT-CODE</th>
         <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center; vertical-align: middle;">Pcs / Bundle</th>
         <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 75px; text-align: center; vertical-align: middle;">Qty</th>
         <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center; vertical-align: middle;">Total Pieces</th>

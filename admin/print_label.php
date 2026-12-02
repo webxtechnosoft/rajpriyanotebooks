@@ -1259,8 +1259,8 @@ if (empty($labels_to_print) && $order_id === 0) {
         <a href="?<?php echo http_build_query(array_merge($_GET, ['code_format' => 'clean'])); ?>" class="btn <?php echo $code_format === 'clean' ? 'btn-gold fw-bold' : 'btn-outline-light'; ?>" title="Clean Shorthand Code matching reference image (e.g. PWR-192-SR, PWR-192-SR-400)">
           <i class="bi bi-tag-fill me-1"></i> Clean (PWR-192-SR)
         </a>
-        <a href="?<?php echo http_build_query(array_merge($_GET, ['code_format' => 'sku'])); ?>" class="btn <?php echo $code_format === 'sku' ? 'btn-gold fw-bold' : 'btn-outline-light'; ?>" title="Full SKU Code from Database (e.g. RP-OCT26-POW-192-SR)">
-          <i class="bi bi-upc-scan me-1"></i> Full SKU
+        <a href="?<?php echo http_build_query(array_merge($_GET, ['code_format' => 'sku'])); ?>" class="btn <?php echo $code_format === 'sku' ? 'btn-gold fw-bold' : 'btn-outline-light'; ?>" title="Full HSN-PRODUCT-CODE from Database (e.g. RP-OCT26-POW-192-SR)">
+          <i class="bi bi-upc-scan me-1"></i> Full HSN-PRODUCT-CODE
         </a>
       </div>
 

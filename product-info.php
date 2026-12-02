@@ -501,7 +501,7 @@ if (empty($backFallbackUrl)) {
       <div class="card-body-content">
         <!-- 1. Product Code -->
         <div class="spec-row">
-          <span class="spec-label"><i class="bi bi-upc-scan me-1 text-gold"></i> Product Code</span>
+          <span class="spec-label"><i class="bi bi-upc-scan me-1 text-gold"></i> HSN-PRODUCT-CODE</span>
           <span class="spec-val font-monospace fw-bold text-dark"><?php echo htmlspecialchars($product_info['product_code']); ?></span>
         </div>
 

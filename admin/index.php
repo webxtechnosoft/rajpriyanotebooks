@@ -590,7 +590,7 @@ require_once __DIR__ . '/includes/admin_header.php';
                       <th style="width: 48px;">Image</th>
                       <th>Product Name</th>
                       <th>Brand</th>
-                      <th>SKU</th>
+                      <th>HSN-PRODUCT-CODE</th>
                       <th>Category</th>
                       <th>Price</th>
                       <th>Stock</th>
@@ -997,7 +997,7 @@ require_once __DIR__ . '/includes/admin_header.php';
                   <img src="../${p.image}" style="width:28px;height:28px;object-fit:contain;" class="rounded border">
                   <div>
                     <strong class="small d-block text-navy">${escapeHtml(p.name)}</strong>
-                    <span class="text-muted" style="font-size:0.75rem;">SKU: ${escapeHtml(p.sku)} ${p.brand_name ? '| ' + escapeHtml(p.brand_name) : ''}</span>
+                    <span class="text-muted" style="font-size:0.75rem;">HSN-PRODUCT-CODE: ${escapeHtml(p.sku)} ${p.brand_name ? '| ' + escapeHtml(p.brand_name) : ''}</span>
                   </div>
                 </div>
                 <span class="badge bg-gold-subtle text-navy border fw-bold">₹${parseFloat(p.sale_price || p.price).toFixed(2)}</span>

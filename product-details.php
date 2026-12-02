@@ -526,7 +526,7 @@ require_once __DIR__ . '/includes/header.php';
 
         <h1 class="product-detail-title"><?php echo htmlspecialchars($product['name']); ?></h1>
         <p class="product-detail-meta">
-          <span>SKU: <strong id="detailSku"><?php echo htmlspecialchars($detail_variety_options[$default_variety_index]['product_code'] ?? $product['sku']); ?></strong></span>
+          <span>HSN-PRODUCT-CODE: <strong id="detailSku"><?php echo htmlspecialchars($detail_variety_options[$default_variety_index]['product_code'] ?? $product['sku']); ?></strong></span>
           <span>Selected variety stock: <strong id="detailSingleStockStatus" class="text-success"><?php echo $detail_piece_stock > 0 ? 'In Stock (' . number_format($detail_piece_stock) . ' Pcs)' : 'Available for order'; ?></strong></span>
         </p>
 

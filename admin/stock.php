@@ -527,7 +527,7 @@ require_once __DIR__ . '/includes/admin_header.php';
     <table class="table stock-table align-middle mb-0">
       <thead>
         <tr>
-          <th style="min-width: 160px;">Product Code</th>
+          <th style="min-width: 160px;">HSN-PRODUCT-CODE</th>
           <th style="min-width: 240px;">Product Name</th>
           <th style="min-width: 100px;" class="text-center">Variety</th>
           <th style="min-width: 110px;" class="text-center">Pack Size</th>
@@ -562,7 +562,7 @@ require_once __DIR__ . '/includes/admin_header.php';
               <td class="cell-wrap">
                 <div class="fw-bold text-navy lh-sm"><?php echo htmlspecialchars($it['product_name']); ?></div>
                 <div class="small text-muted" style="font-size: 0.75rem;">
-                  SKU: <?php echo htmlspecialchars($it['product_sku']); ?>
+                  HSN-PRODUCT-CODE: <?php echo htmlspecialchars($it['product_sku']); ?>
                 </div>
               </td>
               <td class="text-center">
@@ -689,7 +689,7 @@ require_once __DIR__ . '/includes/admin_header.php';
             <tr>
               <td>
                 <strong class="text-navy small"><?php echo htmlspecialchars($sh['product_name']); ?></strong>
-                <span class="small text-muted ms-1">(<?php echo htmlspecialchars($sh['sku']); ?>)</span>
+                <span class="small text-muted ms-1">(HSN-PRODUCT-CODE: <?php echo htmlspecialchars($sh['sku']); ?>)</span>
               </td>
               <td class="text-center">
                 <?php if ($sh['change_amount'] > 0): ?>
@@ -798,7 +798,7 @@ require_once __DIR__ . '/includes/admin_header.php';
               <i class="bi bi-info-circle-fill text-primary fs-5"></i>
               <div>
                 <strong>Excel Columns (Import):</strong> 
-                <code>Product Code</code>, <code>Product Name</code>, <code>Page Count</code>, <code>Variety</code>, <code>Stock Quantity</code> (Total Pieces). 
+                <code>HSN-PRODUCT-CODE</code>, <code>Product Name</code>, <code>Page Count</code>, <code>Variety</code>, <code>Stock Quantity</code> (Total Pieces).
                 <span class="text-muted">Advanced export may include bundle columns. A simple sheet with <code>Stock Quantity</code> is accepted.</span>
               </div>
             </div>
@@ -835,7 +835,7 @@ require_once __DIR__ . '/includes/admin_header.php';
         <div id="uploadLoadingState" class="text-center py-5 d-none">
           <div class="spinner-border text-gold mb-3" role="status" style="width: 3rem; height: 3rem;"></div>
           <h6 class="fw-bold text-navy" id="loadingTitle">Validating Wholesale Excel File...</h6>
-          <p class="text-muted small mb-0" id="loadingDesc">Verifying product codes, varieties, bundle stock, pack sizes, and loose piece values...</p>
+          <p class="text-muted small mb-0" id="loadingDesc">Verifying HSN-PRODUCT-CODE values, varieties, bundle stock, pack sizes, and loose piece values...</p>
         </div>
 
         <!-- Step 3: Error State -->
@@ -879,7 +879,7 @@ require_once __DIR__ . '/includes/admin_header.php';
             <table class="table table-sm align-middle table-hover mb-0">
               <thead class="table-light sticky-top">
                 <tr>
-                  <th style="width: 140px;">Product Code</th>
+                  <th style="width: 140px;">HSN-PRODUCT-CODE</th>
                   <th>Product</th>
                   <th style="width: 80px;">Page Count</th>
                   <th style="width: 80px;">Variety</th>
@@ -996,7 +996,7 @@ function submitExcelPreview() {
   const formData = new FormData(document.getElementById('excelStockForm'));
   showModalState('loading');
   document.getElementById('loadingTitle').textContent = 'Validating Wholesale Excel File...';
-  document.getElementById('loadingDesc').textContent = 'Checking product codes, varieties, bundle stock, and calculating piece totals...';
+  document.getElementById('loadingDesc').textContent = 'Checking HSN-PRODUCT-CODE values, varieties, bundle stock, and calculating piece totals...';
 
   fetch('stock_excel_action.php?action=preview', {
     method: 'POST',

@@ -246,7 +246,7 @@ require_once __DIR__ . '/includes/header.php';
           <input type="text" 
                  name="search" 
                  class="form-control border-start-0 ps-0 shadow-none" 
-                 placeholder="Search notebooks, products, SKU, paper, ruling..." 
+                 placeholder="Search notebooks, products, HSN-PRODUCT-CODE, paper, ruling..."
                  value="<?php echo htmlspecialchars($search); ?>">
         </div>
       </div>

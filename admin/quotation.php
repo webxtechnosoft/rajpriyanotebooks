@@ -1316,7 +1316,7 @@ require_once __DIR__ . '/includes/admin_header.php';
                       data-std-qty="<?php echo (int)($cp['std_qty'] ?? 1); ?>"
                       data-gst="<?php echo (float)$cp['gst_rate']; ?>"
                       data-gst-treatment="<?php echo htmlspecialchars($cp['category_gst_treatment'] ?? 'Taxable'); ?>">
-                <?php echo htmlspecialchars($cp['name']); ?> (<?php echo htmlspecialchars($cp['sku']); ?>) — <?php echo htmlspecialchars($cp['pages']); ?> Pages — ₹<?php echo number_format($cp['sale_price'] ?: $cp['price'], 2); ?>
+                <?php echo htmlspecialchars($cp['name']); ?> (HSN-PRODUCT-CODE: <?php echo htmlspecialchars($cp['sku']); ?>) — <?php echo htmlspecialchars($cp['pages']); ?> Pages — ₹<?php echo number_format($cp['sale_price'] ?: $cp['price'], 2); ?>
               </option>
             <?php endforeach; ?>
           </select>

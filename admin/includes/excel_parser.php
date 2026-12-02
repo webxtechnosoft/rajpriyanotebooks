@@ -156,6 +156,7 @@ function map_excel_header_key($header) {
         'prod_id' => 'id',
         'code' => 'sku',
         'product_code' => 'sku',
+        'hsn_product_code' => 'sku',
         'sku' => 'sku',
         'sku_code' => 'sku',
         'name' => 'name',
@@ -277,7 +278,7 @@ function analyze_excel_import($db, $rawRows) {
         $name = isset($rowObject['name']) ? trim($rowObject['name']) : '';
 
         if ($productId <= 0 && $sku === '') {
-            $rowErrors[] = "Row {$rowNum}: Product ID or SKU is required to update an existing product.";
+            $rowErrors[] = "Row {$rowNum}: Product ID or HSN-PRODUCT-CODE is required to update an existing product.";
         }
 
         // Check for duplicate identifier in same file
@@ -342,7 +343,7 @@ function analyze_excel_import($db, $rawRows) {
 
             $fieldsToCompare = [
                 'name' => 'Name',
-                'sku' => 'SKU',
+                'sku' => 'HSN-PRODUCT-CODE',
                 'brand_name' => 'Brand',
                 'description' => 'Description',
                 'price' => 'Price / Rate',
@@ -447,7 +448,7 @@ function analyze_excel_import($db, $rawRows) {
             ];
 
         } else {
-            $rowErrors[] = "Row {$rowNum}: Existing product was not found by Product ID or SKU; no new product will be created.";
+            $rowErrors[] = "Row {$rowNum}: Existing product was not found by Product ID or HSN-PRODUCT-CODE; no new product will be created.";
             $errorCount++;
             $analyzedItems[] = [
                 'row_num' => $rowNum, 'action' => 'error', 'matched_id' => 0,
@@ -610,7 +611,7 @@ function analyze_flat_product_import($db, $rawRows) {
     $hasParentId = in_array('id', $fieldMap, true);
     $hasParentSku = in_array('sku', $fieldMap, true);
     if (!$hasParentId && !$hasParentSku) {
-        return ['success' => false, 'message' => 'The file must contain Product ID or SKU.'];
+        return ['success' => false, 'message' => 'The file must contain Product ID or HSN-PRODUCT-CODE.'];
     }
 
     $categoryMap = [];
@@ -664,7 +665,7 @@ function analyze_flat_product_import($db, $rawRows) {
             ? (int)$rawProductId : 0;
         $sku = trim((string)($row['sku'] ?? ''));
         if ($productId <= 0 && $sku === '') {
-            $errors[] = "Row {$rowNumber}: Product ID or SKU is required.";
+            $errors[] = "Row {$rowNumber}: Product ID or HSN-PRODUCT-CODE is required.";
         }
 
         $parent = null;
@@ -705,7 +706,7 @@ function analyze_flat_product_import($db, $rawRows) {
             $newVariantKey = $newSkuKey . '|' . strtolower(trim((string)($row['variety'] ?? '')));
             if (isset($seenNewSkus[$newSkuKey])) {
                 if (isset($seenNewVariantCodes[$newVariantKey])) {
-                    $errors[] = "Row {$rowNumber}: Duplicate variety code for new SKU '{$sku}'.";
+                    $errors[] = "Row {$rowNumber}: Duplicate variety code for HSN-PRODUCT-CODE '{$sku}'.";
                 }
             } else {
                 $seenNewSkus[$newSkuKey] = $rowNumber;
@@ -717,7 +718,7 @@ function analyze_flat_product_import($db, $rawRows) {
             }
         }
         if (!$parent && !$isNewProduct) {
-            $errors[] = "Row {$rowNumber}: Existing product was not found by Product ID or SKU. To create a new product, provide Product Name, a valid Category Name, SKU, and variant details.";
+            $errors[] = "Row {$rowNumber}: Existing product was not found by Product ID or HSN-PRODUCT-CODE. To create a new product, provide Product Name, a valid Category Name, HSN-PRODUCT-CODE, and variant details.";
         }
 
         foreach ($decimalFields as $field) {
@@ -823,7 +824,7 @@ function analyze_flat_product_import($db, $rawRows) {
         $parentDiffs = [];
         $parentFieldLabels = [
             'name' => 'Product Name',
-            'sku' => 'SKU',
+            'sku' => 'HSN-PRODUCT-CODE',
             'brand_name' => 'Brand',
             'description' => 'Description',
             'price' => 'Rate / Price',
@@ -1032,12 +1033,12 @@ function execute_flat_product_import($db, $token) {
                 $categoryId = (int)($parent['category_id'] ?? 0);
                 $price = isset($parent['price']) ? (float)$parent['price'] : -1;
                 if ($name === '' || $sku === '' || $categoryId <= 0 || $price < 0) {
-                    throw new RuntimeException('A new product requires Product Name, unique SKU, valid Category, and Rate / Price.');
+                    throw new RuntimeException('A new product requires Product Name, unique HSN-PRODUCT-CODE, valid Category, and Rate / Price.');
                 }
                 $dupeSku = $db->prepare('SELECT id FROM products WHERE LOWER(TRIM(sku)) = LOWER(TRIM(?)) LIMIT 1');
                 $dupeSku->execute([$sku]);
                 if ($dupeSku->fetchColumn()) {
-                    throw new RuntimeException("SKU '{$sku}' already exists. Re-upload the Excel file so it can be matched as an existing product.");
+                    throw new RuntimeException("HSN-PRODUCT-CODE '{$sku}' already exists. Re-upload the Excel file so it can be matched as an existing product.");
                 }
                 $slugBase = strtolower(trim(preg_replace('/[^A-Za-z0-9-]+/', '-', $name), '-'));
                 if ($slugBase === '') $slugBase = 'notebook-product';

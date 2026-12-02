@@ -431,7 +431,7 @@ require_once __DIR__ . '/includes/admin_header.php';
     <div class="excel-info-box mt-3">
       <h6><i class="bi bi-info-circle me-1"></i> Product Template Key Columns</h6>
       <ul>
-        <li><strong>Product ID / SKU</strong> – Used to match existing products for update. Leave blank to insert new.</li>
+        <li><strong>Product ID / HSN-PRODUCT-CODE</strong> – Used to match existing products for update. Leave blank to insert new.</li>
         <li><strong>Full catalogue replacement</strong> – Include every product you want to keep. Products missing from the uploaded file will be removed.</li>
         <li><strong>Category Name</strong> – Must match an existing category name exactly.</li>
         <li><strong>Ruling Option</strong> – Values: <code>Both</code>, <code>Ruled</code>, <code>Unruled</code>, <code>Maths Plain</code>, <code>Maths Ruled</code>, <code>Double Line</code>, <code>Four Line</code>, <code>Square</code>, <code>One Side Ruled</code>, <code>Standard</code></li>
@@ -563,7 +563,7 @@ require_once __DIR__ . '/includes/admin_header.php';
             <thead class="table-light sticky-top">
               <tr>
                 <th style="width: 60px;">Row #</th>
-                <th>Identifier / SKU</th>
+                <th>Identifier / HSN-PRODUCT-CODE</th>
                 <th>Product Name</th>
                 <th>Action</th>
                 <th>Field Changes / Diffs</th>

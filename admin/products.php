@@ -446,7 +446,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_GET['action'])) {
         $stmtSku = $db->prepare("SELECT COUNT(*) FROM products WHERE sku = ? AND id != ?");
         $stmtSku->execute([$sku, $id]);
         if ($stmtSku->fetchColumn() > 0) {
-            set_flash('danger', 'Error: SKU "' . htmlspecialchars($sku) . '" is already in use by another product. Existing product IDs and SKUs must remain distinct.');
+            set_flash('danger', 'Error: HSN-PRODUCT-CODE "' . htmlspecialchars($sku) . '" is already in use by another product. Existing product IDs and HSN-PRODUCT-CODEs must remain distinct.');
             header("Location: products.php");
             exit();
         }
@@ -515,7 +515,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_GET['action'])) {
         $stmtSku = $db->prepare("SELECT COUNT(*) FROM products WHERE sku = ?");
         $stmtSku->execute([$sku]);
         if ($stmtSku->fetchColumn() > 0) {
-            set_flash('danger', 'Error: SKU "' . htmlspecialchars($sku) . '" already exists. Please specify a unique SKU for new products.');
+            set_flash('danger', 'Error: HSN-PRODUCT-CODE "' . htmlspecialchars($sku) . '" already exists. Please specify a unique HSN-PRODUCT-CODE for new products.');
             header("Location: products.php");
             exit();
         }
@@ -1187,7 +1187,7 @@ require_once __DIR__ . '/includes/admin_header.php';
       <div class="input-group">
         <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
         <input type="text" name="search" id="productSearchInput" class="form-control border-start-0 ps-0" 
-               placeholder="Search by Product Name, Code/SKU, Brand, Category, Variety, Pages..." 
+               placeholder="Search by Product Name, HSN-PRODUCT-CODE, Brand, Category, Variety, Pages..."
                value="<?php echo htmlspecialchars($search); ?>">
         <?php if ($search !== ''): ?>
           <button type="button" class="btn btn-outline-secondary border-start-0" id="productClearInputBtn" title="Clear keyword">
@@ -1267,7 +1267,7 @@ require_once __DIR__ . '/includes/admin_header.php';
           </th>
           <th style="width: 56px;">Image</th>
           <th>Product Name & Brand</th>
-          <th>SKU / Std Qty</th>
+          <th>HSN-PRODUCT-CODE / Std Qty</th>
           <th>Category</th>
           <th>Price</th>
           <th>Stock</th>
@@ -1282,7 +1282,7 @@ require_once __DIR__ . '/includes/admin_header.php';
               <div class="py-4">
                 <i class="bi bi-search fs-1 text-muted d-block mb-2"></i>
                 <h6 class="fw-bold text-navy mb-1">No products found matching your search</h6>
-                <p class="small text-secondary mb-3">Try searching with a different product name, brand (Popular, Economi), SKU, variety, or clear your filters.</p>
+                <p class="small text-secondary mb-3">Try searching with a different product name, brand (Popular, Economi), HSN-PRODUCT-CODE, variety, or clear your filters.</p>
                 <a href="products.php" class="btn btn-gold btn-sm px-3 fw-bold">Reset Filters & Show All Products</a>
               </div>
             </td>
@@ -1747,7 +1747,7 @@ function submitRenameBrand(event) {
                 </button>
                 <div class="dropdown-menu dropdown-menu-end shadow-lg p-2" id="prod_name_dropdown_menu" style="width: min(460px, 92vw); max-height: 320px; overflow-y: auto; z-index: 1060;">
                   <div class="p-1 mb-2 border-bottom">
-                    <input type="text" class="form-control form-control-sm" id="prod_name_search_filter" placeholder="🔍 Search existing products by Name, SKU, Brand..." autocomplete="off">
+                    <input type="text" class="form-control form-control-sm" id="prod_name_search_filter" placeholder="Search existing products by Name, HSN-PRODUCT-CODE, Brand..." autocomplete="off">
                   </div>
                   <div class="d-flex justify-content-between align-items-center px-2 py-1 mb-1 border-bottom bg-light rounded">
                     <span class="small text-muted fw-semibold" id="prod_combobox_count"><?php echo count($all_products_selector); ?> products</span>
@@ -1766,7 +1766,7 @@ function submitRenameBrand(event) {
                               onclick="selectProductToEdit(<?php echo $ap['id']; ?>)">
                         <span class="fw-bold text-navy" style="font-size: 0.85rem;"><?php echo htmlspecialchars($ap['name']); ?></span>
                         <span class="text-muted" style="font-size: 0.75rem;">
-                          <span class="badge bg-light text-dark border me-1">SKU: <?php echo htmlspecialchars($ap['sku']); ?></span>
+                          <span class="badge bg-light text-dark border me-1">HSN-PRODUCT-CODE: <?php echo htmlspecialchars($ap['sku']); ?></span>
                           <?php if (!empty($ap['brand_name'])): ?>
                             <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle me-1"><?php echo htmlspecialchars($ap['brand_name']); ?></span>
                           <?php endif; ?>
@@ -1784,9 +1784,9 @@ function submitRenameBrand(event) {
 
             <!-- 2. SKU Code -->
             <div class="col-md-3">
-              <label class="form-label small fw-semibold">SKU Code *</label>
+              <label class="form-label small fw-semibold">HSN-PRODUCT-CODE *</label>
               <input type="text" name="sku" id="prod_sku" class="form-control" required placeholder="RP-OCT26-001">
-              <div class="form-text small text-muted">Unique inventory SKU.</div>
+              <div class="form-text small text-muted">Unique inventory HSN-PRODUCT-CODE.</div>
             </div>
 
             <!-- 3. Brand Name Dropdown -->
@@ -1893,7 +1893,7 @@ function submitRenameBrand(event) {
                         <th style="width: 7%;" title="Sale price excluding GST (Sale divided by 1 plus GST)">Basic Price (₹)</th>
                         <th style="width: 6%;" title="Discount percentage">Discount (%)</th>
                         <th style="width: 7%;" title="Final price after discount, including GST">Disc Price (₹)</th>
-                        <th style="width: 9%;">SKU / Code</th>
+                        <th style="width: 9%;">HSN-PRODUCT-CODE</th>
                         <th style="width: 4%;" class="text-center">Action</th>
                       </tr>
                     </thead>
@@ -3127,7 +3127,7 @@ function handleExcelFileSelect(input) {
             <a href="excel_action.php?action=template" class="btn btn-link btn-sm p-0 text-navy fw-semibold text-decoration-none" title="Download sample CSV template">
               <i class="bi bi-download text-gold me-1"></i> Download Excel Template
             </a>
-            <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.7rem;">Matches by Product ID / SKU</span>
+            <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.7rem;">Matches by Product ID / HSN-PRODUCT-CODE</span>
           </div>
 
           <div id="upload_spinner" class="text-center mt-3 d-none">
@@ -3188,7 +3188,7 @@ function handleExcelFileSelect(input) {
             <thead class="table-light sticky-top">
               <tr>
                 <th style="width: 60px;">Row #</th>
-                <th>Identifier / SKU</th>
+                <th>Identifier / HSN-PRODUCT-CODE</th>
                 <th>Product Name</th>
                 <th>Action</th>
                 <th>Field Changes / Diffs</th>

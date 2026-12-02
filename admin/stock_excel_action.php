@@ -125,7 +125,7 @@ if ($action === 'template') {
 
     // Import template columns: Product ID/SKU/Code, Product Name, Page Count, Variety, Stock Quantity (Total Pieces)
     fputcsv($output, [
-        'Product Code',
+        'HSN-PRODUCT-CODE',
         'Product Name',
         'Page Count',
         'Variety',
@@ -177,7 +177,7 @@ if ($action === 'export') {
     fputs($output, "\xEF\xBB\xBF");
 
     fputcsv($output, [
-        'Product Code',
+        'HSN-PRODUCT-CODE',
         'Product Name',
         'Page Count',
         'Variety',
@@ -264,7 +264,7 @@ if ($action === 'preview') {
 
     foreach ($headerRow as $idx => $h) {
         $cleanH = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '', $h)));
-        if (in_array($cleanH, ['productcode', 'code', 'sku', 'productsku', 'itemcode', 'productid', 'id'])) {
+        if (in_array($cleanH, ['hsnproductcode', 'productcode', 'code', 'sku', 'productsku', 'itemcode', 'productid', 'id'])) {
             $codeIdx = $idx;
         } elseif (in_array($cleanH, ['productname', 'product', 'name', 'itemname', 'notebook'])) {
             $nameIdx = $idx;
@@ -285,7 +285,7 @@ if ($action === 'preview') {
 
     // Required columns validation
     $missingCols = [];
-    if ($codeIdx === -1) $missingCols[] = 'Product Code';
+    if ($codeIdx === -1) $missingCols[] = 'HSN-PRODUCT-CODE';
     if ($varietyIdx === -1) $missingCols[] = 'Variety';
     // Must have either Bundle Stock OR regular Stock
     if ($bundleStockIdx === -1 && $legacyStockIdx === -1) {
@@ -295,7 +295,7 @@ if ($action === 'preview') {
     if (!empty($missingCols)) {
         echo json_encode([
             'success' => false,
-            'message' => 'Required column(s) missing in Excel header: ' . implode(', ', $missingCols) . '. Header must have "Product Code", "Variety", and "Bundle Stock".'
+            'message' => 'Required column(s) missing in Excel header: ' . implode(', ', $missingCols) . '. Header must have "HSN-PRODUCT-CODE", "Variety", and "Bundle Stock".'
         ]);
         exit();
     }
@@ -336,13 +336,13 @@ if ($action === 'preview') {
 
         // 1. Basic empty checks
         if ($prodCode === '') {
-            $msg = "Row $rowNum: Product Code is empty.";
+            $msg = "Row $rowNum: HSN-PRODUCT-CODE is empty.";
             $errors[] = $msg;
-            $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Product Code is empty.']);
+            $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'HSN-PRODUCT-CODE is empty.']);
             continue;
         }
         if ($variety === '') {
-            $msg = "Row $rowNum: Variety is empty for Product Code \"$prodCode\".";
+            $msg = "Row $rowNum: Variety is empty for HSN-PRODUCT-CODE \"$prodCode\".";
             $errors[] = $msg;
             $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Variety is empty.']);
             continue;
@@ -362,7 +362,7 @@ if ($action === 'preview') {
         $entryKey = strtoupper($prodCode) . '|||' . strtoupper($variety);
         if (isset($seenEntries[$entryKey])) {
             $prevRowNum = $seenEntries[$entryKey];
-            $msg = "Row $rowNum: Duplicate stock entry found for Product Code \"$prodCode\" + Variety \"$variety\" (previously defined in Row $prevRowNum).";
+            $msg = "Row $rowNum: Duplicate stock entry found for HSN-PRODUCT-CODE \"$prodCode\" + Variety \"$variety\" (previously defined in Row $prevRowNum).";
             $errors[] = $msg;
             $reportRows[] = array_merge($reportBase, ['status' => 'Duplicate', 'message' => "Duplicate of row $prevRowNum."]);
             continue;
@@ -387,9 +387,9 @@ if ($action === 'preview') {
         $prodCheck = $stmtCheckCode->fetch(PDO::FETCH_ASSOC);
 
         if (!$prodCheck) {
-            $msg = "Row $rowNum: Product Code \"$prodCode\" does not exist.";
+            $msg = "Row $rowNum: HSN-PRODUCT-CODE \"$prodCode\" does not exist.";
             $errors[] = $msg;
-            $reportRows[] = array_merge($reportBase, ['status' => 'Unmatched Product', 'message' => 'Product Code not found.']);
+            $reportRows[] = array_merge($reportBase, ['status' => 'Unmatched Product', 'message' => 'HSN-PRODUCT-CODE not found.']);
             continue;
         }
 
@@ -481,7 +481,7 @@ if ($action === 'preview') {
             $newBundleStock = floor($rawStock / $newPpb);
             $newLooseStock = $rawStock % $newPpb;
         } else {
-            $msg = "Row $rowNum: Stock or Bundle Stock is missing for Product Code \"$prodCode\" ($variety).";
+            $msg = "Row $rowNum: Stock or Bundle Stock is missing for HSN-PRODUCT-CODE \"$prodCode\" ($variety).";
             $errors[] = $msg;
             $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Stock quantity missing.']);
             continue;
@@ -697,7 +697,7 @@ if ($action === 'report') {
     header('Expires: 0');
     $output = fopen('php://output', 'w');
     fputs($output, "\xEF\xBB\xBF");
-    fputcsv($output, ['Row #', 'Product Code', 'Product Name', 'Page Count', 'Variety', 'Stock Quantity', 'Status', 'Details']);
+    fputcsv($output, ['Row #', 'HSN-PRODUCT-CODE', 'Product Name', 'Page Count', 'Variety', 'Stock Quantity', 'Status', 'Details']);
     foreach ($rows as $r) {
         fputcsv($output, [
             isset($r['row']) ? $r['row'] : '',

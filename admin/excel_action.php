@@ -25,7 +25,7 @@ if ($action === 'template') {
     // Header row matching standard database fields
     fputcsv($output, [
         'Product ID',
-        'SKU',
+        'HSN-PRODUCT-CODE',
         'Product Name',
         'Brand',
         'Category Name',
@@ -140,7 +140,7 @@ if ($action === 'export') {
 
     fputcsv($output, [
         'Product ID',
-        'SKU',
+        'HSN-PRODUCT-CODE',
         'Product Name',
         'Brand',
         'Category Name',

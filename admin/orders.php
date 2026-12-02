@@ -478,12 +478,17 @@ if (!empty($orders)) {
             <div class="d-flex align-items-center gap-3 mb-2">
               <img src="../<?php echo htmlspecialchars($logos['primary']); ?>" alt="Raj Priya Notebooks" style="height: 58px; width: 58px; object-fit: contain;">
               <div>
-                <div class="small fw-bold text-navy text-uppercase" style="letter-spacing: 1px;">Prabu Trader</div>
-                <h4 class="fw-bold text-navy mb-0">RAJ PRIYA NOTEBOOKS</h4>
+                <div class="fw-bold text-navy text-uppercase" style="font-size: 24px; line-height: 1.2; letter-spacing: 1px;">Prabu Trader</div>
+                <h4 class="fw-bold text-navy mb-0" style="font-size: 22px;">RAJ PRIYA NOTEBOOKS</h4>
                 <div class="small text-gold fw-semibold text-uppercase" style="letter-spacing: 0.5px;">Write Every Idea. Keep Every Thought.</div>
               </div>
             </div>
-            <div class="small text-secondary mt-1">123, Station Road, Salem - 636001, Tamil Nadu | Phone: +91 98765 43210</div>
+            <div class="small text-secondary mt-1" style="line-height: 1.4;">
+              Address: 1/280, SVR COLONY,<br>
+              DHADHAGAPATTY, SALEM,<br>
+              BR: 9/61, STOREKADU, ANNAMALAI NAGAR,<br>
+              SEELANAICKENPATTI, SALEM – 636201.
+            </div>
             <div class="small fw-bold text-navy mt-1">GSTIN: <?php echo htmlspecialchars(COMPANY_GSTIN); ?></div>
           </div>
           <div class="text-end d-flex align-items-center justify-content-end gap-3">
@@ -620,7 +625,7 @@ if (!empty($orders)) {
               <tr class="small text-muted">
                 <th style="width: 35px;" class="text-center">#</th>
                 <th>Notebook &amp; Variety</th>
-                <th class="text-center" style="width: 105px;">Product Code</th>
+                <th class="text-center" style="width: 105px;">HSN-PRODUCT-CODE</th>
                 <th class="text-center" style="width: 95px;">Pcs / Bdl</th>
                 <th class="text-center" style="width: 100px;">Qty</th>
                 <th class="text-center" style="width: 110px;">Total Pieces</th>

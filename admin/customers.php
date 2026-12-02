@@ -502,7 +502,7 @@ require_once __DIR__ . '/includes/admin_header.php';
                     <tr>
                       <th style="width: 35px;" class="text-center">#</th>
                       <th>Product & Variant Configuration</th>
-                      <th style="width: 130px;" class="text-center">Product Code</th>
+                      <th style="width: 130px;" class="text-center">HSN-PRODUCT-CODE</th>
                       <th style="width: 80px;" class="text-center">Qty</th>
                       <th style="width: 110px;" class="text-end">Price at Order Time</th>
                       <th style="width: 120px;" class="text-end">Subtotal</th>

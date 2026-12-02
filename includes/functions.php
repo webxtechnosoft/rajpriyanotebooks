@@ -800,7 +800,7 @@ function save_product_variant_records($db, $product_id, $sku, $pages, $std_qty, 
             ");
             $duplicateCodeStmt->execute([$product_id, $newProductCode, $row['id']]);
             if ((int)$duplicateCodeStmt->fetchColumn() > 0) {
-                throw new InvalidArgumentException('The generated product code conflicts with another variety.');
+                throw new InvalidArgumentException('The generated HSN-PRODUCT-CODE conflicts with another variety.');
             }
 
             $variantBundleQty = $row['bundle_qty'];
@@ -5357,8 +5357,8 @@ if (!function_exists('render_customer_tax_invoice_block')) {
                   </div>
                 </td>
                 <td style="vertical-align: middle;">
-                  <div style="color: #FFFFFF; font-size: 0.78rem; line-height: 1.2; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; margin-bottom: 3px;">Prabu Trader</div>
-                  <div style="color: #FFFFFF; font-size: 1.42rem; line-height: 1.1; font-weight: 800; letter-spacing: 0.8px;">RAJ PRIYA NOTEBOOKS</div>
+                  <div style="color: #FFFFFF; font-size: 24px; line-height: 1.2; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; margin-bottom: 3px;">Prabu Trader</div>
+                  <div style="color: #FFFFFF; font-size: 22px; line-height: 1.1; font-weight: 800; letter-spacing: 0.8px;">RAJ PRIYA NOTEBOOKS</div>
                   <div style="color: #C89B3C; font-size: 0.66rem; line-height: 1.4; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; margin-top: 3px;">Write Every Idea. Keep Every Thought.</div>
                 </td>
               </tr>
@@ -5374,7 +5374,10 @@ if (!function_exists('render_customer_tax_invoice_block')) {
       <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px;">
         <tr>
           <td style="width: 52%; color: #475569; font-size: 0.72rem; line-height: 1.5; vertical-align: middle;">
-            <strong style="color: #17243A;">Prabu Trader</strong>, SALEM, Tamil Nadu, India<br>
+            <strong style="color: #17243A;">Address:</strong> 1/280, SVR COLONY,<br>
+            DHADHAGAPATTY, SALEM,<br>
+            <strong>BR:</strong> 9/61, STOREKADU, ANNAMALAI NAGAR,<br>
+            SEELANAICKENPATTI, SALEM – 636201.<br>
             <strong>GSTIN:</strong> <?php echo htmlspecialchars(COMPANY_GSTIN); ?><br>
             <strong>Phone:</strong> 98427 46472 / 94433 46472 &bull; sales@rajpriyanotebooks.com
           </td>
@@ -5499,7 +5502,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
           <tr style="text-align: left; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.5px; background: #17243A; color: #FFFFFF;">
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 28px; text-align: center; vertical-align: middle;">#</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 8px; vertical-align: middle; line-height: 1.25;">Notebook Item &amp; Variety</th>
-            <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 100px; text-align: center; vertical-align: middle;">Product Code</th>
+            <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 100px; text-align: center; vertical-align: middle;">HSN-PRODUCT-CODE</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center; vertical-align: middle;">Pcs / Bundle</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 75px; text-align: center; vertical-align: middle;">Bundles</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center; vertical-align: middle;">Total Pieces</th>

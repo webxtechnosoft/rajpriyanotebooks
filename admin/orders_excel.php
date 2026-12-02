@@ -90,7 +90,7 @@ fputcsv($output, [
     'Pincode',
     'Landmark',
     'GSTIN',
-    'Product Code (SKU)',
+    'HSN-PRODUCT-CODE',
     'Product Name',
     'Category',
     'Variant (Ruling)',

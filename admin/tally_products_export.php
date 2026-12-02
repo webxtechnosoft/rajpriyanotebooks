@@ -265,10 +265,10 @@ if ($action === 'csv' || $action === 'csv_sample') {
     fputcsv($output, [
         'Stock Item Name',
         'Primary Barcode (Bundle Label)',
-        'Product Code (Shorthand)',
+        'HSN-PRODUCT-CODE (Shorthand)',
         'Alternative Barcode (400 Pack)',
         'Alphanumeric Code',
-        'Database SKU',
+        'Database HSN-PRODUCT-CODE',
         'All Aliases (Comma Separated for Tally)',
         'Stock Group (Category)',
         'Base Unit',
@@ -569,7 +569,7 @@ require_once __DIR__ . '/includes/admin_header.php';
             <th class="ps-3" style="width: 40px;">#</th>
             <th>Tally Stock Item Name</th>
             <th>Primary Bundle Barcode</th>
-            <th>Product Code</th>
+            <th>HSN-PRODUCT-CODE</th>
             <th>Category (Stock Group)</th>
             <th class="text-center">Pack NOS</th>
             <th class="text-end">Standard Rate</th>

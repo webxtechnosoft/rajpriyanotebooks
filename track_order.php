@@ -293,7 +293,7 @@ require_once __DIR__ . '/includes/header.php';
               <tr>
                 <th class="ps-3" style="width: 40px;">#</th>
                 <th>Notebook & Variety</th>
-                <th>Product Code</th>
+                <th>HSN-PRODUCT-CODE</th>
                 <th class="text-center" style="width: 80px;">Qty</th>
                 <th class="text-end" style="width: 120px;">Price (Order Time)</th>
                 <th class="text-end pe-3" style="width: 130px;">Subtotal</th>

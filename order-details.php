@@ -303,7 +303,7 @@ require_once __DIR__ . '/includes/header.php';
                     <span class="badge bg-info-subtle text-primary border"><?php echo htmlspecialchars($vInfo['order_type']); ?></span>
                   <?php endif; ?>
                 </div>
-                <div class="small text-muted mt-2">Product code: <span class="font-monospace fw-semibold text-navy"><?php echo htmlspecialchars($itemCode ?: '-'); ?></span></div>
+                <div class="small text-muted mt-2">HSN-PRODUCT-CODE: <span class="font-monospace fw-semibold text-navy"><?php echo htmlspecialchars($itemCode ?: '-'); ?></span></div>
               </div>
               <div class="col-md-4 text-md-end">
                 <div class="small text-muted">Line total</div>
@@ -511,12 +511,16 @@ require_once __DIR__ . '/includes/header.php';
       <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
         <img src="<?php echo htmlspecialchars($logos['primary']); ?>" alt="Raj Priya Notebooks" style="height: 48px; object-fit: contain;">
         <div>
-          <h2 style="font-weight: 800; color: #17243A; margin: 0; font-size: 1.4rem; letter-spacing: 0.5px;">RAJ PRIYA NOTEBOOKS</h2>
+          <div style="font-size: 24px; line-height: 1.2; font-weight: 800; color: #17243A; letter-spacing: 0.5px;">Prabu Trader</div>
+          <h2 style="font-weight: 800; color: #17243A; margin: 0; font-size: 22px; letter-spacing: 0.5px;">RAJ PRIYA NOTEBOOKS</h2>
           <div style="font-size: 0.75rem; color: #C89B3C; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">Write Every Idea. Keep Every Thought.</div>
         </div>
       </div>
       <div style="font-size: 0.775rem; color: #475569; margin-top: 4px; line-height: 1.4;">
-        <strong>Mfd. by: Prabu Trader</strong>, SALEM, Tamil Nadu, India<br>
+        <strong>Address:</strong> 1/280, SVR COLONY,<br>
+        DHADHAGAPATTY, SALEM,<br>
+        <strong>BR:</strong> 9/61, STOREKADU, ANNAMALAI NAGAR,<br>
+        SEELANAICKENPATTI, SALEM – 636201.<br>
         <strong>GSTIN:</strong> <?php echo htmlspecialchars(COMPANY_GSTIN); ?><br>
         WhatsApp: 98427 46472 | Sales: 94433 46472 | Email: sales@rajpriyanotebooks.com | Web: www.rajpriyanotebooks.com
       </div>
@@ -625,7 +629,7 @@ require_once __DIR__ . '/includes/header.php';
       <tr style="background: #17243A; color: #FFFFFF; text-align: left; font-size: 0.76rem; text-transform: uppercase;">
         <th style="border: 1px solid #17243A; padding: 7px 6px; width: 28px; text-align: center;">#</th>
         <th style="border: 1px solid #17243A; padding: 7px 8px;">Notebook Item &amp; Variety</th>
-        <th style="border: 1px solid #17243A; padding: 7px 6px; width: 100px; text-align: center;">Product Code</th>
+        <th style="border: 1px solid #17243A; padding: 7px 6px; width: 100px; text-align: center;">HSN-PRODUCT-CODE</th>
         <th style="border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center;">Pcs / Bdl</th>
         <th style="border: 1px solid #17243A; padding: 7px 6px; width: 75px; text-align: center;">Qty</th>
         <th style="border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center;">Total Pieces</th>
