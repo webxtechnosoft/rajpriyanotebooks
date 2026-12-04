@@ -336,19 +336,20 @@ require_once __DIR__ . '/includes/header.php';
 
         <div class="order-summary-card mt-4">
           <h6 class="fw-bold text-navy mb-2">Price Summary</h6>
-          <?php if ($order_gst['has_taxable_items']): ?>
+          <div class="order-summary-row">
+            <span>Exempted Amount</span>
+            <span class="order-summary-value"><?php echo format_price($order_gst['exempted_amount'] ?? 0); ?></span>
+          </div>
           <div class="order-summary-row">
             <span>Taxable Amount</span>
             <span class="order-summary-value"><?php echo format_price($order_gst['taxable_amount']); ?></span>
           </div>
-          <?php endif; ?>
           <?php if ($order['discount'] > 0): ?>
             <div class="order-summary-row text-success">
               <span>Discount</span>
               <span class="order-summary-value">-<?php echo format_price($order['discount']); ?></span>
             </div>
           <?php endif; ?>
-          <?php if ($order_gst['has_taxable_items']): ?>
           <?php if (!empty($order_gst['has_multiple_rates'])): ?>
             <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
               <div class="order-summary-row text-muted">
@@ -356,6 +357,14 @@ require_once __DIR__ . '/includes/header.php';
                 <span class="order-summary-value"><?php echo format_price($r['gst_amount']); ?></span>
               </div>
             <?php endforeach; ?>
+            <div class="order-summary-row text-muted">
+              <span>CGST</span>
+              <span class="order-summary-value"><?php echo format_price($order_gst['cgst']); ?></span>
+            </div>
+            <div class="order-summary-row text-muted">
+              <span>SGST</span>
+              <span class="order-summary-value"><?php echo format_price($order_gst['sgst']); ?></span>
+            </div>
             <div class="order-summary-row fw-semibold">
               <span>Total GST</span>
               <span class="order-summary-value"><?php echo format_price($order_gst['total_gst']); ?></span>
@@ -363,18 +372,17 @@ require_once __DIR__ . '/includes/header.php';
           <?php else: ?>
             <?php $single_rate = !empty($order_gst['rates_breakdown']) ? reset($order_gst['rates_breakdown']) : null; ?>
             <div class="order-summary-row text-muted">
-              <span>CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%)</span>
+              <span>CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 0; ?>%)</span>
               <span class="order-summary-value"><?php echo format_price($order_gst['cgst']); ?></span>
             </div>
             <div class="order-summary-row text-muted">
-              <span>SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%)</span>
+              <span>SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 0; ?>%)</span>
               <span class="order-summary-value"><?php echo format_price($order_gst['sgst']); ?></span>
             </div>
             <div class="order-summary-row fw-semibold">
-              <span>Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%)</span>
+              <span>Total GST (<?php echo $single_rate ? $single_rate['rate'] : 0; ?>%)</span>
               <span class="order-summary-value"><?php echo format_price($order_gst['total_gst']); ?></span>
             </div>
-          <?php endif; ?>
           <?php endif; ?>
           <?php if ($order['delivery_fee'] > 0): ?>
             <div class="order-summary-row">
@@ -624,7 +632,7 @@ require_once __DIR__ . '/includes/header.php';
 
   <!-- 3. Ordered Items Table -->
   <div style="font-weight: 700; color: #17243A; font-size: 0.9rem; margin-bottom: 8px;">Order Items Summary</div>
-  <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 0.825rem;">
+  <table class="invoice-items" style="width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 0.825rem;">
     <thead>
       <tr style="background: #17243A; color: #FFFFFF; text-align: left; font-size: 0.76rem; text-transform: uppercase;">
         <th style="border: 1px solid #17243A; padding: 7px 6px; width: 28px; text-align: center;">#</th>
@@ -637,7 +645,7 @@ require_once __DIR__ . '/includes/header.php';
         <th style="border: 1px solid #17243A; padding: 7px 6px; width: 95px; text-align: right;">Total Price</th>
       </tr>
     </thead>
-    <tbody>
+    <tbody class="invoice-products">
       <?php 
       $p_sn = 1;
       foreach ($items as $itm): 
@@ -649,7 +657,7 @@ require_once __DIR__ . '/includes/header.php';
         $totalPieces = !empty($itm['total_pieces']) ? (int)$itm['total_pieces'] : ($isBundle ? ($qty * $ppb) : $qty);
         $singlePiecePrice = (float)$itm['price'] / ($isBundle ? max(1, $ppb) : 1);
       ?>
-        <tr>
+        <tr class="invoice-product-row" style="page-break-inside: avoid; break-inside: avoid;">
           <td style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: center; color: #64748B;"><?php echo $p_sn++; ?></td>
           <td style="border: 1px solid #CBD5E1; padding: 6px 8px;">
             <strong style="color: #17243A; font-size: 0.85rem;"><?php echo htmlspecialchars($itm['product_name']); ?></strong>
@@ -672,20 +680,21 @@ require_once __DIR__ . '/includes/header.php';
         </tr>
       <?php endforeach; ?>
     </tbody>
-    <tfoot>
-      <?php if ($order_gst['has_taxable_items']): ?>
+    <tbody class="invoice-summary" style="page-break-inside: avoid; break-inside: avoid;">
+      <tr>
+        <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600;">Exempted Amount:</td>
+        <td style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600;"><?php echo format_price($order_gst['exempted_amount'] ?? 0); ?></td>
+      </tr>
       <tr>
         <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600;">Taxable Amount:</td>
         <td style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600;"><?php echo format_price($order_gst['taxable_amount']); ?></td>
       </tr>
-      <?php endif; ?>
       <?php if ($order['discount'] > 0): ?>
         <tr>
           <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; color: #16A34A; font-weight: 600;">Discount Applied:</td>
           <td style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; color: #16A34A; font-weight: 600;">-<?php echo format_price($order['discount']); ?></td>
         </tr>
       <?php endif; ?>
-      <?php if ($order_gst['has_taxable_items']): ?>
       <?php if (!empty($order_gst['has_multiple_rates'])): ?>
         <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
           <tr>
@@ -694,24 +703,31 @@ require_once __DIR__ . '/includes/header.php';
           </tr>
         <?php endforeach; ?>
         <tr>
+          <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 8px; text-align: right; color: #475569;">CGST:</td>
+          <td style="border: 1px solid #CBD5E1; padding: 5px 8px; text-align: right; color: #475569;"><?php echo format_price($order_gst['cgst']); ?></td>
+        </tr>
+        <tr>
+          <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 8px; text-align: right; color: #475569;">SGST:</td>
+          <td style="border: 1px solid #CBD5E1; padding: 5px 8px; text-align: right; color: #475569;"><?php echo format_price($order_gst['sgst']); ?></td>
+        </tr>
+        <tr>
           <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600; color: #17243A;">Total GST:</td>
           <td style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600; color: #17243A;"><?php echo format_price($order_gst['total_gst']); ?></td>
         </tr>
       <?php else: ?>
         <?php $single_rate = !empty($order_gst['rates_breakdown']) ? reset($order_gst['rates_breakdown']) : null; ?>
         <tr>
-          <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 8px; text-align: right; color: #475569;">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%):</td>
+          <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 8px; text-align: right; color: #475569;">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 0; ?>%):</td>
           <td style="border: 1px solid #CBD5E1; padding: 5px 8px; text-align: right; color: #475569;"><?php echo format_price($order_gst['cgst']); ?></td>
         </tr>
         <tr>
-          <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 8px; text-align: right; color: #475569;">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%):</td>
+          <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 8px; text-align: right; color: #475569;">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 0; ?>%):</td>
           <td style="border: 1px solid #CBD5E1; padding: 5px 8px; text-align: right; color: #475569;"><?php echo format_price($order_gst['sgst']); ?></td>
         </tr>
         <tr>
-          <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600; color: #17243A;">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%):</td>
+          <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600; color: #17243A;">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 0; ?>%):</td>
           <td style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 600; color: #17243A;"><?php echo format_price($order_gst['total_gst']); ?></td>
         </tr>
-      <?php endif; ?>
       <?php endif; ?>
       <?php if ($order['delivery_fee'] > 0): ?>
       <tr>
@@ -723,11 +739,11 @@ require_once __DIR__ . '/includes/header.php';
         <td colspan="7" style="border: 1px solid #CBD5E1; padding: 8px; text-align: right; font-size: 0.95rem; font-weight: 800; color: #17243A;">Grand Total:</td>
         <td style="border: 1px solid #CBD5E1; padding: 8px; text-align: right; font-size: 0.95rem; font-weight: 800; color: #C89B3C;"><?php echo format_price($order_gst['grand_total']); ?></td>
       </tr>
-    </tfoot>
+    </tbody>
   </table>
 
   <!-- 4. Footer & Sign-off -->
-  <div style="display: flex; justify-content: space-between; align-items: flex-end; padding-top: 12px; border-top: 1px solid #CBD5E1; font-size: 0.775rem; margin-top: 20px;">
+  <div class="invoice-footer" style="display: flex; justify-content: space-between; align-items: flex-end; padding-top: 12px; border-top: 1px solid #CBD5E1; font-size: 0.775rem; margin-top: 20px; page-break-inside: avoid; break-inside: avoid;">
     <div style="color: #64748B; max-width: 60%;">
       <strong style="color: #17243A;">Thank you for your business with Raj Priya Notebooks!</strong><br>
       This is a computer generated order receipt. For any questions, contact sales@rajpriyanotebooks.com.

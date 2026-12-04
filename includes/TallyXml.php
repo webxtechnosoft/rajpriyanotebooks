@@ -11,16 +11,12 @@ class TallyXml
         $dom->appendChild($envelope);
 
         $header = self::append($dom, $envelope, 'HEADER');
-        self::append($dom, $header, 'VERSION', '1');
         self::append($dom, $header, 'TALLYREQUEST', 'Import Data');
-        self::append($dom, $header, 'TYPE', 'Data');
-        self::append($dom, $header, 'ID', $reportName);
 
         $body = self::append($dom, $envelope, 'BODY');
         $importData = self::append($dom, $body, 'IMPORTDATA');
         $requestDescription = self::append($dom, $importData, 'REQUESTDESC');
         self::append($dom, $requestDescription, 'REPORTNAME', $reportName);
-        self::append($dom, $requestDescription, 'STATICVARIABLES');
         $requestData = self::append($dom, $importData, 'REQUESTDATA');
 
         return [$dom, $requestData];
@@ -103,6 +99,17 @@ class TallyXml
     public static function amount($value): string
     {
         return number_format(round((float)$value, 2), 2, '.', '');
+    }
+
+    public static function salesLedgerName($gstRate): string
+    {
+        $rate = round((float)$gstRate, 2);
+        $supportedRates = [0.0, 5.0, 12.0, 18.0, 28.0];
+        if (!in_array($rate, $supportedRates, true)) {
+            return '';
+        }
+
+        return 'SALES ' . number_format($rate, 0, '.', '') . '%';
     }
 
     public static function fail(string $message): void

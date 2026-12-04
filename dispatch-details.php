@@ -529,7 +529,7 @@ if ($order && $is_token_valid) {
             <thead>
               <tr>
                 <th class="text-center" style="width: 45px;">Sl.No</th>
-                <th class="text-center" style="width: 125px;">Product ID</th>
+                <th class="text-center" style="width: 125px;">HSN-PRODUCT-CODE</th>
                 <th>Product Name</th>
                 <th class="text-center" style="width: 55px;">Pages</th>
                 <th class="text-center" style="width: 130px;">Variety</th>

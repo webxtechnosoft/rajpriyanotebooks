@@ -7,10 +7,10 @@
  * - Consignee Section with Storefront Icon, Customer Name, Customer ID, Address, and Code 128 Barcode
  * - Delivery Place (Red Pin) & Transport Carrier (Blue Truck) Badge Cards
  * - Invoice No (Pink), Dispatch Date (Lavender), and Total Bundles (Orange) Badge Cards
- * - Dispatch Invoice List of Items Table with Yellow Header, Product ID, Name, Pages, Variety, Pack, Bundles, NOS
+ * - Dispatch Invoice List of Items Table with Yellow Header, HSN-PRODUCT-CODE, Name, Pages, Variety, Pack, Bundles, NOS
  * - Functional Dynamic "DISPATCH ITEMS QR" linked with HMAC verification to dispatch-details.php
  * 
- * Supports both single-parcel and multi-parcel printing with print-friendly page breaks.
+ * Supports both single-parcel and multi-parcel printing with one continuous label per sticker.
  */
 
 require_once __DIR__ . '/../includes/functions.php';
@@ -855,8 +855,8 @@ $catalogue_qr_image = generate_qr_code_image_url($catalogue_url, 180);
        ═══════════════════════════════════════════════════════════════════════ */
     @media print {
       @page {
-        size: 105mm 165mm;
-        margin: 3mm;
+        size: A4 portrait;
+        margin: 8mm;
       }
       html, body {
         width: 100% !important;
@@ -874,23 +874,20 @@ $catalogue_qr_image = generate_qr_code_image_url($catalogue_url, 180);
       .sticker-container {
         gap: 0 !important;
         display: block !important;
+        width: 100% !important;
+        height: auto !important;
+        overflow: visible !important;
       }
       .parcel-label-card {
         border: 1.5pt solid #000000 !important;
         box-shadow: none !important;
-        max-width: 100% !important;
-        width: 100% !important;
+        max-width: 194mm !important;
+        width: 194mm !important;
         border-radius: 8px !important;
-        padding: 8px !important;
-        margin: 0 0 10mm 0 !important;
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
-        page-break-after: always !important;
-        break-after: page !important;
+        padding: 7px !important;
+        margin: 0 auto !important;
       }
       .parcel-label-card:last-child {
-        page-break-after: auto !important;
-        break-after: auto !important;
         margin-bottom: 0 !important;
       }
       .pl-notebooks-line {
@@ -1188,7 +1185,7 @@ $catalogue_qr_image = generate_qr_code_image_url($catalogue_url, 180);
           <thead>
             <tr>
               <th style="width: 38px; text-align: center;">Sl.No</th>
-              <th style="width: 105px; text-align: center;">Product ID</th>
+              <th style="width: 105px; text-align: center;">HSN-PRODUCT-CODE</th>
               <th style="text-align: left;">Product Name</th>
               <th style="width: 48px; text-align: center;">Pages</th>
               <th style="width: 105px; text-align: center;">Variety</th>

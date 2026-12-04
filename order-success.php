@@ -954,19 +954,20 @@ require_once __DIR__ . '/includes/header.php';
           </tbody>
           <tfoot>
             <?php $order_gst = get_order_gst_display_summary($order, $order_items); ?>
-            <?php if ($order_gst['has_taxable_items']): ?>
+            <tr>
+              <td colspan="5" class="text-end fw-semibold text-muted small border-0 pt-3">Exempted Amount:</td>
+              <td class="text-end fw-bold text-navy border-0 pt-3"><?php echo format_price($order_gst['exempted_amount'] ?? 0); ?></td>
+            </tr>
             <tr>
               <td colspan="5" class="text-end fw-semibold text-muted small border-0 pt-3">Taxable Amount:</td>
               <td class="text-end fw-bold text-navy border-0 pt-3"><?php echo format_price($order_gst['taxable_amount']); ?></td>
             </tr>
-            <?php endif; ?>
             <?php if ($order['discount'] > 0): ?>
               <tr>
                 <td colspan="5" class="text-end text-success fw-semibold small border-0">Discount Applied:</td>
                 <td class="text-end text-success fw-bold border-0">-<?php echo format_price($order['discount']); ?></td>
               </tr>
             <?php endif; ?>
-            <?php if ($order_gst['has_taxable_items']): ?>
             <?php if (!empty($order_gst['has_multiple_rates'])): ?>
               <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
                 <tr>
@@ -975,24 +976,31 @@ require_once __DIR__ . '/includes/header.php';
                 </tr>
               <?php endforeach; ?>
               <tr>
+                <td colspan="5" class="text-end text-muted small border-0">CGST:</td>
+                <td class="text-end text-muted border-0"><?php echo format_price($order_gst['cgst']); ?></td>
+              </tr>
+              <tr>
+                <td colspan="5" class="text-end text-muted small border-0">SGST:</td>
+                <td class="text-end text-muted border-0"><?php echo format_price($order_gst['sgst']); ?></td>
+              </tr>
+              <tr>
                 <td colspan="5" class="text-end text-navy fw-semibold small border-0">Total GST:</td>
                 <td class="text-end text-navy fw-semibold border-0"><?php echo format_price($order_gst['total_gst']); ?></td>
               </tr>
             <?php else: ?>
               <?php $single_rate = !empty($order_gst['rates_breakdown']) ? reset($order_gst['rates_breakdown']) : null; ?>
               <tr>
-                <td colspan="5" class="text-end text-muted small border-0">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%):</td>
+                <td colspan="5" class="text-end text-muted small border-0">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 0; ?>%):</td>
                 <td class="text-end text-muted border-0"><?php echo format_price($order_gst['cgst']); ?></td>
               </tr>
               <tr>
-                <td colspan="5" class="text-end text-muted small border-0">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%):</td>
+                <td colspan="5" class="text-end text-muted small border-0">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 0; ?>%):</td>
                 <td class="text-end text-muted border-0"><?php echo format_price($order_gst['sgst']); ?></td>
               </tr>
               <tr>
-                <td colspan="5" class="text-end text-navy fw-semibold small border-0">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%):</td>
+                <td colspan="5" class="text-end text-navy fw-semibold small border-0">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 0; ?>%):</td>
                 <td class="text-end text-navy fw-semibold border-0"><?php echo format_price($order_gst['total_gst']); ?></td>
               </tr>
-            <?php endif; ?>
             <?php endif; ?>
             <?php if ($order['delivery_fee'] > 0): ?>
               <tr>

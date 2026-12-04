@@ -237,14 +237,10 @@ require_once __DIR__ . '/includes/admin_header.php';
     </div>
   </div>
   <div class="excel-section-body">
-    <div class="excel-action-row" style="grid-template-columns: 1fr 1fr 1fr 1fr;">
+    <div class="excel-action-row" style="grid-template-columns: 1fr 1fr 1fr;">
       <a href="tally_products_export.php?action=xml" class="excel-btn excel-btn-export" style="background: #f0fdf4; border-color: #86efac; color: #166534;">
         <i class="bi bi-file-earmark-code"></i>
-        <span>Export All to<br>Tally XML (65 Items)</span>
-      </a>
-      <a href="tally_products_export.php?action=xml_sample" class="excel-btn excel-btn-template">
-        <i class="bi bi-check2-circle"></i>
-        <span>Export Test Sample<br>XML (3 Items)</span>
+        <span>Export All Products<br>to Tally XML</span>
       </a>
       <a href="tally_products_export.php?action=csv" class="excel-btn excel-btn-export">
         <i class="bi bi-file-earmark-spreadsheet"></i>

@@ -5,7 +5,7 @@
  * - Rounded rectangular outer border (thick black)
  * - Brand Header: RAJ PRIYA (red serif with (R)), NOTE BOOKS (navy), and tagline QUALITY WRITES A BRIGHTER TOMORROW
  * - Large dark-blue product title bar (e.g. POWER 192P RULED (SR))
- * - Product Information Table (Product ID, Bundle ID, Pages, Ruling, Pack)
+ * - Product Information Table (HSN-PRODUCT-CODE, Bundle ID, Pages, Ruling, Pack)
  * - High-precision vector Code 128 barcode with human-readable text and caption PRODUCT BARCODE
  * - Green-highlighted Bundle QR section with BUNDLE QTY, scannable QR code, product code, pack info,
  *   and caption BUNDLE QR CODE (PRODUCT DETAILS + QTY)
@@ -95,7 +95,7 @@ if (!function_exists('get_bundle_qr_text_payload')) {
     function get_bundle_qr_text_payload($product_name, $product_code, $bundle_id, $pages, $ruling, $bundle_qty) {
         return "RAJ PRIYA NOTEBOOKS\n" .
                "Product: {$product_name}\n" .
-               "Product ID: {$product_code}\n" .
+               "HSN-PRODUCT-CODE: {$product_code}\n" .
                "Bundle ID: {$bundle_id}\n" .
                "Pages: {$pages}\n" .
                "Ruling: {$ruling}\n" .
@@ -594,6 +594,10 @@ if (empty($labels_to_print) && $order_id === 0) {
     /* ═══════════════════════════════════════════════════════════════════════
        BUNDLE LABEL DESIGN (EXACT MATCH FOR USER REFERENCE IMAGE)
        ═══════════════════════════════════════════════════════════════════════ */
+    .bundle-print-page {
+      display: contents;
+    }
+
     .bundle-label-card-container {
       box-sizing: border-box;
       background: #FFFFFF;
@@ -953,8 +957,8 @@ if (empty($labels_to_print) && $order_id === 0) {
        ═══════════════════════════════════════════════════════════════════════ */
     @media print {
       @page {
-        size: auto;
-        margin: 4mm;
+        size: A4 portrait;
+        margin: 8mm;
       }
       .no-print,
       .no-print-bar,
@@ -994,11 +998,56 @@ if (empty($labels_to_print) && $order_id === 0) {
         flex: 0 0 auto !important;
       }
       .sticker-print-container {
-        display: flex !important;
-        flex-wrap: wrap !important;
-        gap: 5mm !important;
-        padding: 2mm !important;
-        justify-content: flex-start !important;
+        display: block !important;
+        width: 194mm !important;
+        max-width: 194mm !important;
+        padding: 0 !important;
+        margin: 0 auto !important;
+      }
+      .bundle-print-page {
+        width: 194mm !important;
+        min-width: 194mm !important;
+        max-width: 194mm !important;
+        height: auto !important;
+        min-height: 0 !important;
+        display: grid !important;
+        grid-template-columns: repeat(2, 96mm) !important;
+        grid-template-rows: repeat(2, 63.36mm) !important;
+        column-gap: 2mm !important;
+        row-gap: 4mm !important;
+        align-content: start !important;
+        justify-content: start !important;
+        box-sizing: border-box !important;
+        padding: 0 !important;
+        margin: 0 auto !important;
+        overflow: visible !important;
+        break-after: page !important;
+        page-break-after: always !important;
+      }
+      .bundle-print-page:last-child {
+        break-after: auto !important;
+        page-break-after: auto !important;
+      }
+      .bundle-print-page-legacy {
+        width: 194mm !important;
+        grid-template-columns: repeat(2, 68mm) !important;
+        grid-template-rows: repeat(2, 78mm) !important;
+        column-gap: 10mm !important;
+        row-gap: 12mm !important;
+        justify-content: center !important;
+      }
+      .bundle-print-page-legacy .col-auto,
+      .bundle-print-page-legacy .admin-label-wrapper,
+      .bundle-print-page-legacy .legacy-bundle-qr-card {
+        width: 68mm !important;
+        height: 78mm !important;
+        margin: 0 !important;
+      }
+      .bundle-print-page .col-auto {
+        width: 96mm !important;
+        height: 63.36mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
       }
       .admin-label-wrapper {
         border: none !important;
@@ -1006,15 +1055,18 @@ if (empty($labels_to_print) && $order_id === 0) {
         margin: 0 !important;
         box-shadow: none !important;
         background: transparent !important;
+        width: 100% !important;
+        height: 100% !important;
       }
 
-      /* Production Physical Bundle Sticker Print Sizing (approx 100mm x 66mm) */
+      /* Production Physical Bundle Sticker Print Sizing (96mm x 63.36mm, 100:66 ratio) */
       .bundle-label-card-container {
         box-sizing: border-box !important;
-        width: 100mm !important;
-        min-height: 66mm !important;
-        max-width: 100mm !important;
-        padding: 3.5mm 4mm !important;
+        width: 96mm !important;
+        height: 63.36mm !important;
+        min-height: 63.36mm !important;
+        max-width: 96mm !important;
+        padding: 3.36mm 3.84mm !important;
         border: 2.5pt solid #000000 !important;
         border-radius: 12pt !important;
         background: #FFFFFF !important;
@@ -1278,7 +1330,7 @@ if (empty($labels_to_print) && $order_id === 0) {
       </div>
 
       <!-- Print / PDF Download Button -->
-      <button type="button" class="btn btn-success btn-sm fw-bold px-3 shadow-sm" onclick="window.print()">
+      <button type="button" class="btn btn-success btn-sm fw-bold px-3 shadow-sm" onclick="printBundleLabels()">
         <i class="bi bi-printer-fill me-1"></i> Print / Save PDF
       </button>
     </div>
@@ -1375,8 +1427,14 @@ if (empty($labels_to_print) && $order_id === 0) {
     <!-- Live Label Grid -->
     <div class="sticker-print-container row justify-content-center">
       <?php 
+        $printCopyIndex = 0;
         foreach ($labels_to_print as $index => $label):
           for ($c = 0; $c < $copies; $c++):
+            if ($printCopyIndex % 4 === 0):
+      ?>
+        <div class="bundle-print-page bundle-print-page-<?php echo $layout_style === 'legacy' ? 'legacy' : 'reference'; ?>">
+      <?php endif; ?>
+      <?php
             $pName = !empty($label['product_name']) ? $label['product_name'] : 'RAJPRIYA NOTEBOOK';
             $pCode = !empty($label['product_code']) ? $label['product_code'] : (!empty($label['raw_code']) ? $label['raw_code'] : 'RP-ITEM');
             $bundleQty = !empty($label['bundle_qty']) ? (int)$label['bundle_qty'] : 400;
@@ -1471,7 +1529,7 @@ if (empty($labels_to_print) && $order_id === 0) {
                     <table class="bl-info-table">
                       <tbody>
                         <tr>
-                          <td class="bl-tbl-lbl">Product ID</td>
+                          <td class="bl-tbl-lbl">HSN-PRODUCT-CODE</td>
                           <td class="bl-tbl-val"><?php echo htmlspecialchars($pCode); ?></td>
                         </tr>
                         <tr>
@@ -1558,15 +1616,55 @@ if (empty($labels_to_print) && $order_id === 0) {
 
           </div>
         </div>
+      <?php
+            $printCopyIndex++;
+            if ($printCopyIndex % 4 === 0):
+      ?>
+        </div>
+      <?php endif; ?>
       <?php 
           endfor;
         endforeach; 
+        if ($printCopyIndex % 4 !== 0):
       ?>
+        </div>
+      <?php endif; ?>
     </div>
   <?php endif; ?>
 </div>
 
 <script>
+function printBundleLabels() {
+  const copiesInput = document.querySelector('input[name="copies"]');
+  if (!copiesInput || !copiesInput.reportValidity()) {
+    return;
+  }
+
+  const copies = Number.parseInt(copiesInput.value, 10);
+  if (!Number.isInteger(copies) || copies < 1 || copies > 100) {
+    copiesInput.setCustomValidity('Enter a number of copies between 1 and 100.');
+    copiesInput.reportValidity();
+    copiesInput.setCustomValidity('');
+    return;
+  }
+
+  const printUrl = new URL(window.location.href);
+  printUrl.searchParams.set('copies', String(copies));
+  printUrl.searchParams.set('print_now', '1');
+  window.location.assign(printUrl.toString());
+}
+
+window.addEventListener('load', function () {
+  const printUrl = new URL(window.location.href);
+  if (printUrl.searchParams.get('print_now') !== '1') {
+    return;
+  }
+
+  printUrl.searchParams.delete('print_now');
+  window.history.replaceState(null, '', printUrl.toString());
+  window.print();
+});
+
 // Print Only A Single Label Card in a Clean Popup
 function printSingleLabel(cardDomId) {
   const card = document.getElementById(cardDomId);

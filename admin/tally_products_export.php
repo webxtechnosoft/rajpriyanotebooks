@@ -3,7 +3,7 @@
  * TallyPrime Product Master & Barcode Exporter
  * 
  * Supports:
- * - Full and sample Tally Stock Item master XML exports
+ * - Full Tally Stock Item master XML exports
  * - Sample XML Master Import (3 sample products for initial test mapping)
  * - Full CSV / Excel Master Import (TallyPrime 4.0+ & Excel tools)
  * - Sample CSV / Excel Master Import
@@ -125,9 +125,8 @@ function get_tally_mapped_products($db, $limit_sample = false) {
 // ─────────────────────────────────────────────────────────────────────────────
 // 1) Export Tally Stock Item master XML
 // ─────────────────────────────────────────────────────────────────────────────
-if ($action === 'xml' || $action === 'xml_sample') {
-    $isSample = ($action === 'xml_sample');
-    $items = get_tally_mapped_products($db, $isSample);
+if ($action === 'xml') {
+    $items = get_tally_mapped_products($db, false);
 
     if (empty($items)) {
         TallyXml::fail('no products or variants were found.');
@@ -218,23 +217,33 @@ if ($action === 'xml' || $action === 'xml_sample') {
         TallyXml::append($dom, $stockItem, 'GSTTYPEOFSUPPLY', 'Goods');
 
         $gstDetails = TallyXml::append($dom, $stockItem, 'GSTDETAILS.LIST');
+        TallyXml::append($dom, $gstDetails, 'APPLICABLEFROM', date('Ymd'));
+        TallyXml::append($dom, $gstDetails, 'CALCULATIONTYPE', 'On Value');
         TallyXml::append($dom, $gstDetails, 'TAXABILITY', $item['gst_treatment'] === 'Exempted' ? 'Exempt' : 'Taxable');
+        TallyXml::append($dom, $gstDetails, 'SRCOFGSTDETAILS', 'Specify Details Here');
 
         $stateDetails = TallyXml::append($dom, $gstDetails, 'STATEWISEDETAILS.LIST');
         TallyXml::append($dom, $stateDetails, 'STATENAME', 'Any');
         $rate = $item['gst_treatment'] === 'Exempted' ? 0 : (float)$item['gst_rate'];
         foreach ([
-            'Central Tax' => $rate / 2,
-            'State Tax' => $rate / 2,
-            'Integrated Tax' => $rate
+            'CGST' => $rate / 2,
+            'SGST/UTGST' => $rate / 2,
+            'IGST' => $rate
         ] as $dutyHead => $dutyRate) {
             $rateDetails = TallyXml::append($dom, $stateDetails, 'RATEDETAILS.LIST');
             TallyXml::append($dom, $rateDetails, 'GSTRATEDUTYHEAD', $dutyHead);
+            TallyXml::append($dom, $rateDetails, 'GSTRATEVALUATIONTYPE', 'Based on Value');
             TallyXml::append($dom, $rateDetails, 'GSTRATE', TallyXml::amount($dutyRate));
+        }
+
+        if ($item['rate'] > 0) {
+            $standardPrice = TallyXml::append($dom, $stockItem, 'STANDARDPRICELIST.LIST');
+            TallyXml::append($dom, $standardPrice, 'DATE', date('Ymd'));
+            TallyXml::append($dom, $standardPrice, 'RATE', TallyXml::amount($item['rate']) . '/NOS');
         }
     }
 
-    $filename = $isSample ? 'Tally_Products_Sample.xml' : 'Tally_Products.xml';
+    $filename = 'Tally_Products.xml';
     header('Content-Type: application/xml; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     header('Pragma: no-cache');
@@ -312,7 +321,6 @@ if ($action === 'csv' || $action === 'csv_sample') {
 // 3) Interactive Admin UI with Live Barcode Scanner Simulator
 // ─────────────────────────────────────────────────────────────────────────────
 $allItems = get_tally_mapped_products($db, false);
-$sampleItems = get_tally_mapped_products($db, true);
 
 require_once __DIR__ . '/includes/admin_header.php';
 ?>
@@ -331,7 +339,7 @@ require_once __DIR__ . '/includes/admin_header.php';
         </h3>
       </div>
       <p class="text-muted small mb-0 mt-1">
-        Export existing product variants as Stock Item masters for review and import in TallyPrime.
+            Export existing product variants as Stock Item masters for review and import in TallyPrime.
       </p>
     </div>
 
@@ -346,11 +354,6 @@ require_once __DIR__ . '/includes/admin_header.php';
         </button>
         <ul class="dropdown-menu dropdown-menu-end shadow border-0 py-2">
           <li><h6 class="dropdown-header text-uppercase fw-bold text-muted small">Tally Masters XML</h6></li>
-          <li>
-            <a class="dropdown-item py-2" href="tally_products_export.php?action=xml_sample">
-              <i class="bi bi-check-circle text-success me-2"></i> Download Sample Products XML
-            </a>
-          </li>
           <li>
             <a class="dropdown-item py-2" href="tally_products_export.php?action=xml">
               <i class="bi bi-boxes text-primary me-2"></i> Download Complete Products XML
@@ -371,6 +374,10 @@ require_once __DIR__ . '/includes/admin_header.php';
         </ul>
       </div>
     </div>
+  </div>
+
+  <div class="alert alert-warning small mb-4" role="alert">
+    The current product data stores internal product codes, not verified HSN codes. These are exported only as part numbers; HSN details are omitted rather than invented.
   </div>
 
   <!-- Key Architecture & Workflow Cards -->

@@ -1832,6 +1832,7 @@ function calculate_items_gst($items, $discount = 0, $delivery_fee = 0) {
         $raw_lines[] = [
             'raw_subtotal' => $line_subtotal,
             'rate'         => $rate,
+            'is_exempted'  => strcasecmp(trim((string)($item['category_gst_treatment'] ?? 'Taxable')), 'Exempted') === 0,
             'item'         => $item
         ];
         $total_raw_subtotal += $line_subtotal;
@@ -1839,6 +1840,7 @@ function calculate_items_gst($items, $discount = 0, $delivery_fee = 0) {
     
     $rates_breakdown = [];
     $processed_items = [];
+    $total_exempted = 0.0;
     $total_taxable = 0.0;
     $total_gst = 0.0;
     $total_cgst = 0.0;
@@ -1847,6 +1849,7 @@ function calculate_items_gst($items, $discount = 0, $delivery_fee = 0) {
     foreach ($raw_lines as $line) {
         $line_subtotal = $line['raw_subtotal'];
         $rate = $line['rate'];
+        $is_exempted = $line['is_exempted'];
         
         // Prorate order discount across the GST-inclusive line prices.
         if ($discount > 0 && $total_raw_subtotal > 0) {
@@ -1856,44 +1859,49 @@ function calculate_items_gst($items, $discount = 0, $delivery_fee = 0) {
             $line_gross = $line_subtotal;
         }
         
-        $line_taxable = $rate > 0
-            ? round($line_gross / (1 + ($rate / 100)), 2)
-            : $line_gross;
-        $line_gst = round($line_gross - $line_taxable, 2);
+        $line_taxable = $is_exempted
+            ? 0.0
+            : ($rate > 0 ? round($line_gross / (1 + ($rate / 100)), 2) : $line_gross);
+        $line_gst = $is_exempted ? 0.0 : round($line_gross - $line_taxable, 2);
         $line_cgst = round($line_gst / 2, 2);
         $line_sgst = round($line_gst - $line_cgst, 2);
         
-        $rate_key = number_format($rate, 2, '.', '');
-        if (!isset($rates_breakdown[$rate_key])) {
-            $cgst_pct = $rate / 2;
-            $sgst_pct = $rate / 2;
-            $rates_breakdown[$rate_key] = [
-                'rate'            => $rate,
-                'rate_label'      => ((float)$rate == (int)$rate ? (int)$rate : $rate) . '% GST',
-                'cgst_rate'       => $cgst_pct,
-                'sgst_rate'       => $sgst_pct,
-                'cgst_rate_label' => ((float)$cgst_pct == (int)$cgst_pct ? (int)$cgst_pct : $cgst_pct) . '% CGST',
-                'sgst_rate_label' => ((float)$sgst_pct == (int)$sgst_pct ? (int)$sgst_pct : $sgst_pct) . '% SGST',
-                'taxable_amount'  => 0.0,
-                'gst_amount'      => 0.0,
-                'cgst_amount'     => 0.0,
-                'sgst_amount'     => 0.0
-            ];
+        if ($is_exempted) {
+            $total_exempted += $line_gross;
+        } else {
+            $rate_key = number_format($rate, 2, '.', '');
+            if (!isset($rates_breakdown[$rate_key])) {
+                $cgst_pct = $rate / 2;
+                $sgst_pct = $rate / 2;
+                $rates_breakdown[$rate_key] = [
+                    'rate'            => $rate,
+                    'rate_label'      => ((float)$rate == (int)$rate ? (int)$rate : $rate) . '% GST',
+                    'cgst_rate'       => $cgst_pct,
+                    'sgst_rate'       => $sgst_pct,
+                    'cgst_rate_label' => ((float)$cgst_pct == (int)$cgst_pct ? (int)$cgst_pct : $cgst_pct) . '% CGST',
+                    'sgst_rate_label' => ((float)$sgst_pct == (int)$sgst_pct ? (int)$sgst_pct : $sgst_pct) . '% SGST',
+                    'taxable_amount'  => 0.0,
+                    'gst_amount'      => 0.0,
+                    'cgst_amount'     => 0.0,
+                    'sgst_amount'     => 0.0
+                ];
+            }
+
+            $rates_breakdown[$rate_key]['taxable_amount'] = round($rates_breakdown[$rate_key]['taxable_amount'] + $line_taxable, 2);
+            $rates_breakdown[$rate_key]['gst_amount']     = round($rates_breakdown[$rate_key]['gst_amount'] + $line_gst, 2);
+            $rates_breakdown[$rate_key]['cgst_amount']    = round($rates_breakdown[$rate_key]['cgst_amount'] + $line_cgst, 2);
+            $rates_breakdown[$rate_key]['sgst_amount']    = round($rates_breakdown[$rate_key]['sgst_amount'] + $line_sgst, 2);
+
+            $total_taxable += $line_taxable;
+            $total_gst     += $line_gst;
+            $total_cgst    += $line_cgst;
+            $total_sgst    += $line_sgst;
         }
-        
-        $rates_breakdown[$rate_key]['taxable_amount'] = round($rates_breakdown[$rate_key]['taxable_amount'] + $line_taxable, 2);
-        $rates_breakdown[$rate_key]['gst_amount']     = round($rates_breakdown[$rate_key]['gst_amount'] + $line_gst, 2);
-        $rates_breakdown[$rate_key]['cgst_amount']    = round($rates_breakdown[$rate_key]['cgst_amount'] + $line_cgst, 2);
-        $rates_breakdown[$rate_key]['sgst_amount']    = round($rates_breakdown[$rate_key]['sgst_amount'] + $line_sgst, 2);
-        
-        $total_taxable += $line_taxable;
-        $total_gst     += $line_gst;
-        $total_cgst    += $line_cgst;
-        $total_sgst    += $line_sgst;
         
         $item_with_gst = $line['item'];
         $item_with_gst['total_price']  = $line['raw_subtotal'];
         $item_with_gst['gst_rate']       = $rate;
+        $item_with_gst['exempted_amount'] = $is_exempted ? $line_gross : 0.0;
         $item_with_gst['taxable_amount'] = $line_taxable;
         $item_with_gst['gst_amount']     = $line_gst;
         $item_with_gst['cgst_amount']    = $line_cgst;
@@ -1904,23 +1912,29 @@ function calculate_items_gst($items, $discount = 0, $delivery_fee = 0) {
     // Sort rates descending (e.g. 18%, 12%, 5%, 0%)
     krsort($rates_breakdown);
     
-    $grand_total = round($total_taxable + $total_gst + $delivery_fee, 2);
+    $total_exempted = round($total_exempted, 2);
+    $grand_total = round($total_exempted + $total_taxable + $total_gst + $delivery_fee, 2);
     
     return [
         'subtotal'           => $total_raw_subtotal,
         'discount'           => $discount,
+        'exempted_amount'    => $total_exempted,
+        'exemptedAmount'     => $total_exempted,
         'taxable_amount'     => $total_taxable,
         'taxableAmount'      => $total_taxable,
         'total_gst'          => $total_gst,
         'totalGst'           => $total_gst,
         'cgst'               => $total_cgst,
         'sgst'               => $total_sgst,
+        'total_cgst'         => $total_cgst,
+        'total_sgst'         => $total_sgst,
         'delivery_fee'       => $delivery_fee,
         'grand_total'        => $grand_total,
         'grandTotal'         => $grand_total,
         'gstin'              => get_company_gstin(),
         'rates_breakdown'    => $rates_breakdown,
         'has_multiple_rates' => count($rates_breakdown) > 1,
+        'has_exempted_items' => $total_exempted > 0,
         'items'              => $processed_items
     ];
 }
@@ -1958,6 +1972,8 @@ function calculate_order_gst($subtotal, $discount = 0, $delivery_fee = 0, $defau
     return [
         'subtotal'           => (float)$subtotal,
         'discount'           => (float)$discount,
+        'exempted_amount'    => 0.0,
+        'exemptedAmount'     => 0.0,
         'taxable_amount'     => $taxable_amount,
         'taxableAmount'      => $taxable_amount,
         'cgst'               => $cgst,
@@ -1997,6 +2013,7 @@ function get_order_gst_summary($order_or_id, $items = null) {
     }
     
     if (!empty($items)) {
+        $items = get_items_with_category_gst_treatment($items);
         return calculate_items_gst($items, $order['discount'] ?? 0, $order['delivery_fee'] ?? 0);
     }
 
@@ -2015,31 +2032,51 @@ function get_order_gst_display_summary($order_or_id, $items = null) {
 function get_items_with_category_gst_treatment($items) {
     $productIds = [];
     foreach ($items as $item) {
-        if (!array_key_exists('category_gst_treatment', $item) && !empty($item['product_id'])) {
-            $productIds[] = (int)$item['product_id'];
+        $productId = (int)($item['product_id'] ?? $item['id'] ?? 0);
+        $missingTreatment = !array_key_exists('category_gst_treatment', $item);
+        $missingRate = !isset($item['gst_rate']) || $item['gst_rate'] === '';
+        if ($productId > 0 && ($missingTreatment || $missingRate)) {
+            $productIds[] = $productId;
         }
     }
 
-    $treatmentsByProduct = [];
+    $productConfig = [];
     $productIds = array_values(array_unique($productIds));
     if (!empty($productIds)) {
         $db = getDB();
         $placeholders = implode(',', array_fill(0, count($productIds), '?'));
         $stmt = $db->prepare("
-            SELECT p.id, c.gst_treatment
+            SELECT p.id, c.gst_treatment, p.gst_rate AS product_gst_rate,
+                   pv.id AS variant_id, pv.gst_rate AS variant_gst_rate
             FROM products p
             LEFT JOIN categories c ON c.id = p.category_id
+            LEFT JOIN product_variants pv ON pv.product_id = p.id
             WHERE p.id IN ($placeholders)
         ");
         $stmt->execute($productIds);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $treatmentsByProduct[(int)$row['id']] = $row['gst_treatment'] ?? 'Taxable';
+            $productId = (int)$row['id'];
+            if (!isset($productConfig[$productId])) {
+                $productConfig[$productId] = [
+                    'treatment' => $row['gst_treatment'] ?? 'Taxable',
+                    'gst_rate' => $row['product_gst_rate']
+                ];
+            }
+            if ($row['variant_id'] !== null && $row['variant_gst_rate'] !== null) {
+                $productConfig[$productId]['variant_rates'][(int)$row['variant_id']] = $row['variant_gst_rate'];
+            }
         }
     }
 
     foreach ($items as &$item) {
+        $productId = (int)($item['product_id'] ?? $item['id'] ?? 0);
+        $config = $productConfig[$productId] ?? [];
         if (!array_key_exists('category_gst_treatment', $item)) {
-            $item['category_gst_treatment'] = $treatmentsByProduct[(int)($item['product_id'] ?? 0)] ?? 'Taxable';
+            $item['category_gst_treatment'] = $config['treatment'] ?? 'Taxable';
+        }
+        if ((!isset($item['gst_rate']) || $item['gst_rate'] === '') && isset($config['gst_rate'])) {
+            $variantId = (int)($item['variant_id'] ?? 0);
+            $item['gst_rate'] = $config['variant_rates'][$variantId] ?? $config['gst_rate'];
         }
     }
     unset($item);
@@ -2060,9 +2097,13 @@ function get_gst_display_summary($gstSummary) {
     $totalGst = 0.0;
     $totalCgst = 0.0;
     $totalSgst = 0.0;
+    $exemptedAmount = 0.0;
+    $hasExemptedItems = false;
 
     foreach ($gstSummary['items'] as $item) {
         if (strcasecmp(trim((string)($item['category_gst_treatment'] ?? 'Taxable')), 'Exempted') === 0) {
+            $exemptedAmount += (float)($item['exempted_amount'] ?? 0);
+            $hasExemptedItems = true;
             $displayItems[] = null;
             continue;
         }
@@ -2106,6 +2147,8 @@ function get_gst_display_summary($gstSummary) {
     krsort($ratesBreakdown);
     $gstSummary['taxable_amount'] = round($taxableAmount, 2);
     $gstSummary['taxableAmount'] = round($taxableAmount, 2);
+    $gstSummary['exempted_amount'] = round($exemptedAmount, 2);
+    $gstSummary['exemptedAmount'] = round($exemptedAmount, 2);
     $gstSummary['total_gst'] = round($totalGst, 2);
     $gstSummary['totalGst'] = round($totalGst, 2);
     $gstSummary['cgst'] = round($totalCgst, 2);
@@ -2117,6 +2160,7 @@ function get_gst_display_summary($gstSummary) {
     $gstSummary['rates_breakdown'] = $ratesBreakdown;
     $gstSummary['has_multiple_rates'] = count($ratesBreakdown) > 1;
     $gstSummary['has_taxable_items'] = count($ratesBreakdown) > 0;
+    $gstSummary['has_exempted_items'] = $hasExemptedItems;
     $gstSummary['display_items'] = $displayItems;
 
     return $gstSummary;
@@ -5497,7 +5541,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
 
       <!-- 3. Ordered Items Table -->
       <div style="font-weight: 800; color: #17243A; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">Order Items Summary</div>
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 0.825rem;">
+      <table class="invoice-items" style="width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 0.825rem;">
         <thead>
           <tr style="text-align: left; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.5px; background: #17243A; color: #FFFFFF;">
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 28px; text-align: center; vertical-align: middle;">#</th>
@@ -5510,7 +5554,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 95px; text-align: right; vertical-align: middle;">Total Price</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody class="invoice-products">
           <?php 
           $p_sn = 1;
           foreach ($order_items as $itm): 
@@ -5522,7 +5566,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
             $itmTotalPieces = !empty($itm['total_pieces']) ? (int)$itm['total_pieces'] : ($itmIsBundle ? ($itmQty * $itmPpb) : $itmQty);
             $itmSinglePiecePrice = (float)($itm['price'] ?? 0) / ($itmIsBundle ? max(1, $itmPpb) : 1);
           ?>
-            <tr>
+            <tr class="invoice-product-row" style="page-break-inside: avoid; break-inside: avoid;">
               <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; color: #64748B; font-weight: 600; vertical-align: middle;"><?php echo $p_sn++; ?></td>
               <td style="border: 1px solid #CBD5E1; padding: 7px 10px; vertical-align: middle;">
                 <strong style="color: #17243A; font-size: 0.85rem; display: block; line-height: 1.25;"><?php echo htmlspecialchars($itm['product_name']); ?></strong>
@@ -5553,20 +5597,21 @@ if (!function_exists('render_customer_tax_invoice_block')) {
             </tr>
           <?php endforeach; ?>
         </tbody>
-        <tfoot>
-          <?php if ($order_gst['has_taxable_items']): ?>
+        <tbody class="invoice-summary" style="page-break-inside: avoid; break-inside: avoid;">
+          <tr>
+            <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #475569;">Exempted Amount:</td>
+            <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order_gst['exempted_amount'] ?? 0); ?></td>
+          </tr>
           <tr>
             <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #475569;">Taxable Amount:</td>
             <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order_gst['taxable_amount'] ?? 0); ?></td>
           </tr>
-          <?php endif; ?>
           <?php if (($order['discount'] ?? 0) > 0): ?>
             <tr>
               <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; color: #16A34A; font-weight: 600;">Discount Applied:</td>
               <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; color: #16A34A; font-weight: 700;">-<?php echo format_price($order['discount']); ?></td>
             </tr>
           <?php endif; ?>
-          <?php if ($order_gst['has_taxable_items']): ?>
           <?php if (!empty($order_gst['has_multiple_rates'])): ?>
             <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
               <tr>
@@ -5575,24 +5620,31 @@ if (!function_exists('render_customer_tax_invoice_block')) {
               </tr>
             <?php endforeach; ?>
             <tr>
+              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">CGST:</td>
+              <td style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #475569;"><?php echo format_price($order_gst['cgst'] ?? 0); ?></td>
+            </tr>
+            <tr>
+              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">SGST:</td>
+              <td style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #475569;"><?php echo format_price($order_gst['sgst'] ?? 0); ?></td>
+            </tr>
+            <tr>
               <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #17243A;">Total GST:</td>
               <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order_gst['total_gst']); ?></td>
             </tr>
           <?php else: ?>
             <?php $single_rate = !empty($order_gst['rates_breakdown']) ? reset($order_gst['rates_breakdown']) : null; ?>
             <tr>
-              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%):</td>
+              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 0; ?>%):</td>
               <td style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #475569;"><?php echo format_price($order_gst['cgst'] ?? 0); ?></td>
             </tr>
             <tr>
-              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%):</td>
+              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 0; ?>%):</td>
               <td style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #475569;"><?php echo format_price($order_gst['sgst'] ?? 0); ?></td>
             </tr>
             <tr>
-              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #17243A;">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%):</td>
+              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #17243A;">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 0; ?>%):</td>
               <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order_gst['total_gst'] ?? 0); ?></td>
             </tr>
-          <?php endif; ?>
           <?php endif; ?>
           <?php if (($order['delivery_fee'] ?? 0) > 0): ?>
             <tr>
@@ -5604,11 +5656,11 @@ if (!function_exists('render_customer_tax_invoice_block')) {
             <td colspan="7" style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; text-transform: uppercase;">Grand Total:</td>
             <td style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; color: #C89B3C;"><?php echo format_price($order_gst['grand_total']); ?></td>
           </tr>
-        </tfoot>
+        </tbody>
       </table>
 
       <!-- 4. Footer & Sign-off -->
-      <table style="width: 100%; border-collapse: collapse; border-top: 2px solid #17243A; margin-top: 18px; padding-top: 12px;">
+      <table class="invoice-footer" style="width: 100%; border-collapse: collapse; border-top: 2px solid #17243A; margin-top: 18px; padding-top: 12px; page-break-inside: avoid; break-inside: avoid;">
         <tr>
           <td style="width: 68%; color: #64748B; font-size: 0.72rem; line-height: 1.45; vertical-align: bottom; padding-top: 10px;">
             <strong style="color: #17243A; font-size: 0.78rem;">Thank you for your business with Raj Priya Notebooks!</strong><br>

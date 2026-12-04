@@ -2785,6 +2785,13 @@ body:has(.hero-fw-section) .final-cta-title {
 /* ==========================================
    CUSTOMER TAX INVOICE PRINT STYLES
    ========================================== */
+.invoice-items .invoice-product-row,
+.invoice-items .invoice-summary,
+.invoice-footer {
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
 @media print {
   html, body {
     background: #FFFFFF !important;
@@ -2814,6 +2821,14 @@ body:has(.hero-fw-section) .final-cta-title {
     width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
+  }
+
+  .invoice-items thead {
+    display: table-header-group;
+  }
+
+  .invoice-items .invoice-summary {
+    display: table-row-group;
   }
 
   .screen-only-order-card {

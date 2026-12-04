@@ -449,6 +449,9 @@ if (!empty($orders)) {
       <a href="orders_xml.php?order_id=<?php echo $single_order['id']; ?>" class="btn btn-outline-primary btn-sm px-3 fw-bold" style="border-radius: 6px;">
         <i class="bi bi-file-earmark-code me-1.5"></i> Download XML
       </a>
+      <a href="orders_xml.php?format=tally&amp;order_id=<?php echo $single_order['id']; ?>" class="btn btn-outline-success btn-sm px-3 fw-bold" style="border-radius: 6px;" title="Download Tally Sales Voucher XML">
+        <i class="bi bi-file-earmark-code me-1.5"></i> Tally Voucher XML
+      </a>
       <a href="orders_excel.php?order_id=<?php echo $single_order['id']; ?>" class="btn text-white btn-sm px-3 fw-bold" style="background-color: #17243A; border-radius: 6px;">
         <i class="bi bi-file-earmark-excel text-gold me-1.5"></i> Download Excel
       </a>
@@ -487,7 +490,8 @@ if (!empty($orders)) {
               Address: 1/280, SVR COLONY,<br>
               DHADHAGAPATTY, SALEM,<br>
               BR: 9/61, STOREKADU, ANNAMALAI NAGAR,<br>
-              SEELANAICKENPATTI, SALEM – 636201.
+              SEELANAICKENPATTI, SALEM – 636201.<br>
+              Phone: 94433 46472
             </div>
             <div class="small fw-bold text-navy mt-1">GSTIN: <?php echo htmlspecialchars(COMPANY_GSTIN); ?></div>
           </div>
@@ -728,7 +732,7 @@ if (!empty($orders)) {
         <div class="d-flex justify-content-between align-items-end pt-3 border-top">
           <div class="small text-muted">
             <strong>Thank you for choosing Raj Priya Notebooks!</strong><br>
-            For any billing queries, email sales@rajpriyanotebooks.com or call +91 98765 43210.
+            For any billing queries, email sales@rajpriyanotebooks.com or call 94433 46472.
           </div>
           <div class="text-center" style="min-width: 150px;">
             <div class="small fw-bold text-navy mb-1">Prabu Trader</div>
@@ -1436,11 +1440,14 @@ if (!empty($orders)) {
   <div class="d-flex justify-content-between align-items-center mb-4 admin-page-header">
     <div>
       <h3 class="fw-bold text-navy mb-0">Order Management</h3>
-      <p class="text-secondary small mb-0">View, search, update fulfillment status & export Tally order invoices.</p>
+      <p class="text-secondary small mb-0">View and export invoices. Tally XML uses the reference sales/tax ledgers and customer name as party ledger; confirm they exist in the target company.</p>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
       <a href="orders_xml.php?<?php echo http_build_query($_GET); ?>" class="btn btn-outline-primary btn-sm px-3 fw-bold" style="border-radius: 6px;" title="Download XML Packing Sheet">
         <i class="bi bi-file-earmark-code me-1.5"></i> Download XML
+      </a>
+      <a href="orders_xml.php?format=tally&amp;<?php echo http_build_query($_GET); ?>" class="btn btn-outline-success btn-sm px-3 fw-bold" style="border-radius: 6px;" title="Download Tally Sales Voucher XML">
+        <i class="bi bi-file-earmark-code me-1.5"></i> Tally Voucher XML
       </a>
       <a href="orders_excel.php?export_all=1" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">
         <i class="bi bi-download me-1"></i> Download All Excel
@@ -1584,6 +1591,9 @@ if (!empty($orders)) {
                 <td class="text-end text-nowrap">
                   <a href="orders_xml.php?order_id=<?php echo $ord['id']; ?>" class="btn btn-sm btn-outline-secondary me-1" title="Download XML Packing Sheet">
                     <i class="bi bi-file-earmark-code"></i> XML
+                  </a>
+                  <a href="orders_xml.php?format=tally&amp;order_id=<?php echo $ord['id']; ?>" class="btn btn-sm btn-outline-success me-1" title="Download Tally Sales Voucher XML">
+                    <i class="bi bi-file-earmark-code"></i> Tally
                   </a>
                   <a href="print_parcel_sticker.php?order_id=<?php echo $ord['id']; ?>" target="_blank" class="btn btn-sm btn-outline-dark me-1" title="Print Official Parcel Shipping Label">
                     <i class="bi bi-box-seam text-warning"></i> Label
