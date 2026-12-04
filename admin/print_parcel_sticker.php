@@ -21,6 +21,8 @@ $logos = get_active_logos();
 
 $parcel_param = $_GET['id'] ?? ($_GET['pcl'] ?? 0);
 $order_id = isset($_GET['order_id']) ? (int)$_GET['order_id'] : 0;
+$copies = isset($_GET['copies']) ? max(1, min(100, (int)$_GET['copies'])) : 1;
+$print_mode = isset($_GET['print_mode']) && $_GET['print_mode'] === 'roll' ? 'roll' : 'a4';
 
 // QR Mode: 'wifi' (local Wi-Fi IP for instant phone camera testing), 'live' (production domain), 'local' (localhost)
 $qr_mode = isset($_GET['qr_mode']) ? strtolower(trim(sanitize($_GET['qr_mode']))) : 'wifi';
@@ -499,7 +501,7 @@ $catalogue_qr_image = generate_qr_code_image_url($catalogue_url, 180);
     .pl-consignee-box {
       border: 2px solid #0B72B9;
       border-radius: 8px;
-      overflow: hidden;
+      overflow: visible;
       margin-bottom: 10px;
       background: #FFFFFF;
     }
@@ -749,7 +751,7 @@ $catalogue_qr_image = generate_qr_code_image_url($catalogue_url, 180);
     .pl-table-wrapper {
       border: 1.5px solid #000000;
       border-radius: 0;
-      overflow: hidden;
+      overflow: visible;
       margin-bottom: 12px;
       background: #FFFFFF;
     }
@@ -856,7 +858,14 @@ $catalogue_qr_image = generate_qr_code_image_url($catalogue_url, 180);
     @media print {
       @page {
         size: A4 portrait;
-        margin: 8mm;
+        margin: 5mm;
+      }
+      @page parcel-roll {
+        size: 100mm 150mm;
+        margin: 0;
+      }
+      body.print-mode-roll {
+        page: parcel-roll;
       }
       html, body {
         width: 100% !important;
@@ -878,17 +887,337 @@ $catalogue_qr_image = generate_qr_code_image_url($catalogue_url, 180);
         height: auto !important;
         overflow: visible !important;
       }
-      .parcel-label-card {
-        border: 1.5pt solid #000000 !important;
-        box-shadow: none !important;
-        max-width: 194mm !important;
-        width: 194mm !important;
-        border-radius: 8px !important;
-        padding: 7px !important;
-        margin: 0 auto !important;
+      .sticker-container--roll {
+        width: 100mm !important;
+        margin: 0 !important;
       }
-      .parcel-label-card:last-child {
-        margin-bottom: 0 !important;
+      .parcel-print-page {
+        width: 200mm !important;
+        height: 287mm !important;
+        min-height: 287mm !important;
+        display: grid !important;
+        grid-template-columns: repeat(2, 95mm) !important;
+        grid-template-rows: repeat(2, 143mm) !important;
+        column-gap: 2mm !important;
+        row-gap: 1mm !important;
+        align-content: center !important;
+        justify-content: center !important;
+        box-sizing: border-box !important;
+        break-after: page !important;
+        page-break-after: always !important;
+      }
+      .parcel-print-page:last-child {
+        break-after: auto !important;
+        page-break-after: auto !important;
+      }
+      .parcel-label-slot {
+        width: 95mm !important;
+        height: 143mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        display: flex !important;
+        align-items: flex-start !important;
+        justify-content: flex-start !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      .parcel-label-slot-roll {
+        width: 100mm !important;
+        height: 150mm !important;
+      }
+      .parcel-label-card {
+        box-sizing: border-box !important;
+        border: 0.5mm solid #000000 !important;
+        box-shadow: none !important;
+        width: 100mm !important;
+        min-width: 100mm !important;
+        max-width: 100mm !important;
+        height: 150mm !important;
+        min-height: 150mm !important;
+        max-height: 150mm !important;
+        border-radius: 2.5mm !important;
+        padding: 4.5mm 7mm !important;
+        margin: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 1mm !important;
+        transform: scale(0.95) !important;
+        transform-origin: top left !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+        overflow: visible !important;
+      }
+      .print-mode-roll .parcel-label-card {
+        transform: none !important;
+      }
+      .print-mode-roll .parcel-label-slot {
+        width: 100mm !important;
+        height: 150mm !important;
+      }
+      .pl-header {
+        flex: 0 0 22mm !important;
+        min-height: 22mm !important;
+        max-height: 22mm !important;
+        margin: 0 !important;
+        padding: 0 0 1mm !important;
+        gap: 1mm !important;
+      }
+      .pl-brand-block {
+        min-width: 0 !important;
+      }
+      .pl-brand-rajpriya {
+        font-size: 13pt !important;
+        letter-spacing: 0.3pt !important;
+      }
+      .pl-brand-trademark {
+        font-size: 5pt !important;
+      }
+      .pl-brand-notebooks-wrap {
+        gap: 1mm !important;
+        margin: 0.3mm 0 !important;
+      }
+      .pl-brand-notebooks {
+        font-size: 7pt !important;
+        letter-spacing: 0.5pt !important;
+      }
+      .pl-brand-tagline {
+        font-size: 4.5pt !important;
+        letter-spacing: 0.2pt !important;
+        line-height: 1 !important;
+        margin: 0 !important;
+      }
+      .pl-brand-salem-wrap {
+        gap: 1mm !important;
+        margin: 0.5mm 0 0 !important;
+      }
+      .pl-salem-text {
+        font-size: 6pt !important;
+        letter-spacing: 0.8pt !important;
+      }
+      .pl-header-right {
+        flex: 0 0 16mm !important;
+        width: 16mm !important;
+        margin: 0 !important;
+      }
+      .pl-cat-qr-box {
+        margin: 0 !important;
+      }
+      .pl-cat-qr-img {
+        width: 11mm !important;
+        height: 11mm !important;
+        object-fit: contain !important;
+      }
+      .pl-cat-qr-caption {
+        font-size: 4pt !important;
+        line-height: 1 !important;
+        margin-top: 0.3mm !important;
+      }
+      .pl-phone-pill {
+        font-size: 4.5pt !important;
+        padding: 0.5mm !important;
+        margin-top: 0.4mm !important;
+        gap: 0.4mm !important;
+      }
+      .pl-consignee-box {
+        flex: 0 0 31mm !important;
+        margin: 0 !important;
+        border-width: 0.5mm !important;
+        border-radius: 1.5mm !important;
+        overflow: visible !important;
+      }
+      .pl-consignee-header {
+        font-size: 6pt !important;
+        padding: 0.7mm 1mm !important;
+        letter-spacing: 0.3pt !important;
+      }
+      .pl-consignee-body {
+        padding: 1mm !important;
+        gap: 1mm !important;
+        min-height: 0 !important;
+      }
+      .pl-consignee-left {
+        min-width: 0 !important;
+        gap: 1mm !important;
+      }
+      .pl-store-icon {
+        font-size: 6mm !important;
+        margin-top: 0 !important;
+      }
+      .pl-customer-name {
+        font-size: 7pt !important;
+        line-height: 1.05 !important;
+        margin-bottom: 0.5mm !important;
+        overflow-wrap: anywhere !important;
+      }
+      .pl-customer-id {
+        font-size: 5pt !important;
+        line-height: 1.05 !important;
+        margin-bottom: 0.5mm !important;
+        overflow-wrap: anywhere !important;
+      }
+      .pl-customer-address {
+        font-size: 5pt !important;
+        line-height: 1.08 !important;
+        overflow-wrap: anywhere !important;
+        word-break: normal !important;
+      }
+      .pl-consignee-right {
+        flex: 0 0 27mm !important;
+        width: 27mm !important;
+        padding-left: 1mm !important;
+        min-width: 0 !important;
+      }
+      .pl-barcode-wrap {
+        width: 100% !important;
+        height: 8mm !important;
+      }
+      .pl-barcode-wrap svg {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: contain !important;
+      }
+      .pl-barcode-digits {
+        max-width: 100% !important;
+        font-size: 4.5pt !important;
+        letter-spacing: 0 !important;
+        overflow-wrap: anywhere !important;
+      }
+      .pl-barcode-caption {
+        font-size: 4pt !important;
+        line-height: 1 !important;
+      }
+      .pl-consignee-footer {
+        font-size: 4.6pt !important;
+        line-height: 1.05 !important;
+      }
+      .pl-footer-cell-phone,
+      .pl-footer-cell-gst {
+        min-width: 0 !important;
+        padding: 0.8mm !important;
+        overflow-wrap: anywhere !important;
+      }
+      .pl-badges-row-1,
+      .pl-badges-row-2 {
+        flex: 0 0 auto !important;
+        min-width: 0 !important;
+        gap: 1mm !important;
+        margin: 0 !important;
+      }
+      .pl-badge-delivery,
+      .pl-badge-transport,
+      .pl-badge-mini {
+        min-width: 0 !important;
+        gap: 0.8mm !important;
+        padding: 1mm !important;
+        border-radius: 1.5mm !important;
+      }
+      .pl-badge-icon-red,
+      .pl-badge-icon-blue {
+        flex: 0 0 auto !important;
+        font-size: 5mm !important;
+      }
+      .pl-badge-label {
+        font-size: 4.4pt !important;
+        letter-spacing: 0.1pt !important;
+        line-height: 1.05 !important;
+      }
+      .pl-badge-val-large {
+        font-size: 7pt !important;
+        line-height: 1.05 !important;
+        overflow-wrap: anywhere !important;
+      }
+      .pl-mini-icon-red,
+      .pl-mini-icon-purple,
+      .pl-mini-icon-orange {
+        flex: 0 0 auto !important;
+        font-size: 4mm !important;
+      }
+      .pl-mini-val,
+      .pl-badge-bundles .pl-mini-val {
+        font-size: 5.2pt !important;
+        line-height: 1.05 !important;
+        overflow-wrap: anywhere !important;
+      }
+      .pl-badge-bundles .pl-badge-label {
+        font-size: 4pt !important;
+      }
+      .pl-table-wrapper {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        border-width: 0.3mm !important;
+        overflow: visible !important;
+      }
+      .pl-table-title {
+        font-size: 5pt !important;
+        letter-spacing: 0.2pt !important;
+        line-height: 1 !important;
+        padding: 0.7mm !important;
+      }
+      .pl-items-table {
+        table-layout: fixed !important;
+        width: 100% !important;
+        font-size: 4.6pt !important;
+        line-height: 1.05 !important;
+      }
+      .pl-items-table th,
+      .pl-items-table td {
+        min-width: 0 !important;
+        padding: 0.4mm !important;
+        font-size: 4.6pt !important;
+        line-height: 1.05 !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        word-break: normal !important;
+      }
+      .pl-items-table th {
+        font-size: 4pt !important;
+      }
+      .pl-items-table th:nth-child(1),
+      .pl-items-table td:nth-child(1) { width: 6% !important; }
+      .pl-items-table th:nth-child(2),
+      .pl-items-table td:nth-child(2) { width: 18% !important; }
+      .pl-items-table th:nth-child(3),
+      .pl-items-table td:nth-child(3) { width: 24% !important; }
+      .pl-items-table th:nth-child(4),
+      .pl-items-table td:nth-child(4) { width: 7% !important; }
+      .pl-items-table th:nth-child(5),
+      .pl-items-table td:nth-child(5) { width: 13% !important; }
+      .pl-items-table th:nth-child(6),
+      .pl-items-table td:nth-child(6) { width: 9% !important; }
+      .pl-items-table th:nth-child(7),
+      .pl-items-table td:nth-child(7) { width: 9% !important; }
+      .pl-items-table th:nth-child(8),
+      .pl-items-table td:nth-child(8) { width: 14% !important; }
+      .pl-items-table .pl-table-footer-row td {
+        font-size: 5pt !important;
+      }
+      .pl-bottom-section {
+        flex: 0 0 auto !important;
+        justify-content: flex-end !important;
+        margin: 0 !important;
+      }
+      .pl-dispatch-qr-card {
+        width: 25mm !important;
+        padding: 0.7mm !important;
+        border-width: 0.4mm !important;
+        border-radius: 1.5mm !important;
+        box-shadow: none !important;
+      }
+      .pl-dispatch-qr-img {
+        width: 20mm !important;
+        height: 20mm !important;
+        object-fit: contain !important;
+        padding: 0.3mm !important;
+        margin: 0.4mm 0 !important;
+      }
+      .pl-dispatch-qr-title {
+        font-size: 4.5pt !important;
+        line-height: 1 !important;
+      }
+      .pl-dispatch-qr-subtitle {
+        font-size: 4pt !important;
+        line-height: 1 !important;
       }
       .pl-notebooks-line {
         background: #D32F2F !important;
@@ -932,7 +1261,7 @@ $catalogue_qr_image = generate_qr_code_image_url($catalogue_url, 180);
     }
   </style>
 </head>
-<body>
+<body class="print-mode-<?php echo htmlspecialchars($print_mode, ENT_QUOTES, 'UTF-8'); ?>">
 
 <!-- Screen-Only Controls Toolbar -->
 <div class="no-print screen-toolbar">
@@ -946,9 +1275,16 @@ $catalogue_qr_image = generate_qr_code_image_url($catalogue_url, 180);
         <i class="bi bi-arrow-left me-1"></i> Back to Order
       </a>
 
-      <div class="d-flex align-items-center gap-2">
-        <button type="button" onclick="window.print()" class="btn btn-dark btn-sm fw-bold px-3 shadow-xs">
-          <i class="bi bi-printer-fill me-1.5 text-warning"></i> Print <?php echo count($parcels_to_render) > 1 ? 'All ' . count($parcels_to_render) . ' Parcel Labels' : 'Parcel Label'; ?>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <label class="d-flex align-items-center gap-2 small fw-bold mb-0" for="parcelLabelCopies">
+          Copies
+          <input id="parcelLabelCopies" name="copies" type="number" value="<?php echo $copies; ?>" min="1" max="100" class="form-control form-control-sm text-center fw-bold" style="width: 76px;">
+        </label>
+        <button type="button" onclick="printParcelLabels('a4')" class="btn btn-dark btn-sm fw-bold px-3 shadow-xs">
+          <i class="bi bi-printer-fill me-1.5 text-warning"></i> Parcel Label — A4
+        </button>
+        <button type="button" onclick="printParcelLabels('roll')" class="btn btn-outline-dark btn-sm fw-bold px-3 shadow-xs">
+          <i class="bi bi-printer-fill me-1.5"></i> Parcel Label — Roll Form
         </button>
       </div>
     </div>
@@ -979,8 +1315,20 @@ $catalogue_qr_image = generate_qr_code_image_url($catalogue_url, 180);
   </div>
 </div>
 
-<div class="sticker-container">
-  <?php foreach ($parcels_to_render as $pcl): 
+<div class="sticker-container sticker-container--<?php echo htmlspecialchars($print_mode, ENT_QUOTES, 'UTF-8'); ?>">
+  <?php
+    $renderedLabelCount = 0;
+    foreach ($parcels_to_render as $pcl):
+      for ($copy = 0; $copy < $copies; $copy++):
+        if ($print_mode === 'a4' && $renderedLabelCount % 4 === 0):
+  ?>
+    <div class="parcel-print-page">
+  <?php
+        endif;
+        $renderedLabelCount++;
+  ?>
+    <div class="parcel-label-slot parcel-label-slot-<?php echo htmlspecialchars($print_mode, ENT_QUOTES, 'UTF-8'); ?>">
+  <?php
     // ═══════════════════════════════════════════════════════════════════════════
     // DYNAMIC DATA RESOLUTION FOR THIS PARCEL
     // ═══════════════════════════════════════════════════════════════════════════
@@ -1247,9 +1595,59 @@ $catalogue_qr_image = generate_qr_code_image_url($catalogue_url, 180);
       </div>
 
     </div>
-
-  <?php endforeach; ?>
+    </div>
+  <?php
+        if ($print_mode === 'a4' && $renderedLabelCount % 4 === 0):
+  ?>
+    </div>
+  <?php
+        endif;
+      endfor;
+    endforeach;
+    if ($print_mode === 'a4' && $renderedLabelCount % 4 !== 0):
+  ?>
+    </div>
+  <?php endif; ?>
 </div>
+
+<script>
+function printParcelLabels(mode) {
+  const copiesInput = document.getElementById('parcelLabelCopies');
+  if (!copiesInput || !copiesInput.reportValidity()) {
+    return;
+  }
+
+  const copies = Number.parseInt(copiesInput.value, 10);
+  if (!Number.isInteger(copies) || copies < 1 || copies > 100) {
+    copiesInput.setCustomValidity('Enter a number of copies between 1 and 100.');
+    copiesInput.reportValidity();
+    copiesInput.setCustomValidity('');
+    return;
+  }
+
+  const printUrl = new URL(window.location.href);
+  printUrl.searchParams.set('copies', String(copies));
+  printUrl.searchParams.set('print_mode', mode === 'roll' ? 'roll' : 'a4');
+  printUrl.searchParams.set('print_now', '1');
+  window.location.assign(printUrl.toString());
+}
+
+window.addEventListener('load', function () {
+  const printUrl = new URL(window.location.href);
+  if (printUrl.searchParams.get('print_now') !== '1') {
+    return;
+  }
+
+  printUrl.searchParams.delete('print_now');
+  window.history.replaceState(null, '', printUrl.toString());
+  const printImages = Array.from(document.querySelectorAll('.parcel-label-card img'));
+  Promise.all(printImages.map(function (image) { return image.decode(); }))
+    .then(function () { window.print(); })
+    .catch(function () {
+      alert('A label QR image could not be loaded. Check the network connection and try printing again.');
+    });
+});
+</script>
 
 </body>
 </html>

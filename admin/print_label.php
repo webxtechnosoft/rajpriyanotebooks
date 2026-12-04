@@ -114,6 +114,8 @@ $selected_product_id = isset($_GET['product_id']) ? (int)$_GET['product_id'] : 0
 $selected_variant_id = isset($_GET['variant_id']) ? (int)$_GET['variant_id'] : 0;
 $selected_code = isset($_GET['code']) ? trim(sanitize($_GET['code'])) : '';
 $copies = isset($_GET['copies']) ? max(1, min(10000, (int)$_GET['copies'])) : 1;
+$print_mode = isset($_GET['print_mode']) && $_GET['print_mode'] === 'roll' ? 'roll' : 'a4';
+$labels_per_page = $print_mode === 'a4' ? 6 : 1;
 $custom_bundle_qty = isset($_GET['bundle_qty']) && (int)$_GET['bundle_qty'] > 0 ? (int)$_GET['bundle_qty'] : 0;
 $layout_style = isset($_GET['layout']) && $_GET['layout'] === 'legacy' ? 'legacy' : 'reference';
 
@@ -810,7 +812,7 @@ if (empty($labels_to_print) && $order_id === 0) {
       display: flex;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
+      overflow: visible;
     }
     .bl-barcode-digits {
       font-family: 'Courier New', Courier, monospace, Arial;
@@ -958,7 +960,14 @@ if (empty($labels_to_print) && $order_id === 0) {
     @media print {
       @page {
         size: A4 portrait;
-        margin: 8mm;
+        margin: 4mm;
+      }
+      @page bundle-roll {
+        size: 100mm 70mm;
+        margin: 0;
+      }
+      body.print-mode-roll {
+        page: bundle-roll;
       }
       .no-print,
       .no-print-bar,
@@ -999,23 +1008,23 @@ if (empty($labels_to_print) && $order_id === 0) {
       }
       .sticker-print-container {
         display: block !important;
-        width: 194mm !important;
-        max-width: 194mm !important;
+        width: 202mm !important;
+        max-width: 202mm !important;
         padding: 0 !important;
         margin: 0 auto !important;
       }
       .bundle-print-page {
-        width: 194mm !important;
-        min-width: 194mm !important;
-        max-width: 194mm !important;
-        height: auto !important;
-        min-height: 0 !important;
+        width: 202mm !important;
+        min-width: 202mm !important;
+        max-width: 202mm !important;
+        height: 289mm !important;
+        min-height: 289mm !important;
         display: grid !important;
-        grid-template-columns: repeat(2, 96mm) !important;
-        grid-template-rows: repeat(2, 63.36mm) !important;
+        grid-template-columns: repeat(2, 100mm) !important;
+        grid-template-rows: repeat(3, 70mm) !important;
         column-gap: 2mm !important;
-        row-gap: 4mm !important;
-        align-content: start !important;
+        row-gap: 2mm !important;
+        align-content: center !important;
         justify-content: start !important;
         box-sizing: border-box !important;
         padding: 0 !important;
@@ -1024,28 +1033,28 @@ if (empty($labels_to_print) && $order_id === 0) {
         break-after: page !important;
         page-break-after: always !important;
       }
-      .bundle-print-page:last-child {
+      .bundle-print-page:last-child,
+      .bundle-print-page-roll:last-child {
         break-after: auto !important;
         page-break-after: auto !important;
       }
-      .bundle-print-page-legacy {
-        width: 194mm !important;
-        grid-template-columns: repeat(2, 68mm) !important;
-        grid-template-rows: repeat(2, 78mm) !important;
-        column-gap: 10mm !important;
-        row-gap: 12mm !important;
-        justify-content: center !important;
+      .bundle-print-page-roll {
+        width: 100mm !important;
+        min-width: 100mm !important;
+        max-width: 100mm !important;
+        height: 70mm !important;
+        min-height: 70mm !important;
+        display: grid !important;
+        grid-template-columns: 100mm !important;
+        grid-template-rows: 70mm !important;
+        column-gap: 0 !important;
+        row-gap: 0 !important;
+        justify-content: start !important;
       }
-      .bundle-print-page-legacy .col-auto,
-      .bundle-print-page-legacy .admin-label-wrapper,
-      .bundle-print-page-legacy .legacy-bundle-qr-card {
-        width: 68mm !important;
-        height: 78mm !important;
-        margin: 0 !important;
-      }
-      .bundle-print-page .col-auto {
-        width: 96mm !important;
-        height: 63.36mm !important;
+      .bundle-print-page .col-auto,
+      .bundle-print-page-roll .col-auto {
+        width: 100mm !important;
+        height: 70mm !important;
         margin: 0 !important;
         padding: 0 !important;
       }
@@ -1059,20 +1068,21 @@ if (empty($labels_to_print) && $order_id === 0) {
         height: 100% !important;
       }
 
-      /* Production Physical Bundle Sticker Print Sizing (96mm x 63.36mm, 100:66 ratio) */
+      /* Production physical bundle label: 100 x 70 mm with an 85 x 60 mm content area. */
       .bundle-label-card-container {
         box-sizing: border-box !important;
-        width: 96mm !important;
-        height: 63.36mm !important;
-        min-height: 63.36mm !important;
-        max-width: 96mm !important;
-        padding: 3.36mm 3.84mm !important;
-        border: 2.5pt solid #000000 !important;
-        border-radius: 12pt !important;
+        width: 100mm !important;
+        height: 70mm !important;
+        min-height: 70mm !important;
+        max-width: 100mm !important;
+        padding: 4.5mm 7mm !important;
+        border: 0.5mm solid #000000 !important;
+        border-radius: 3mm !important;
         background: #FFFFFF !important;
         display: flex !important;
         flex-direction: column !important;
-        justify-content: space-between !important;
+        justify-content: flex-start !important;
+        gap: 0.7mm !important;
         page-break-inside: avoid !important;
         break-inside: avoid !important;
         box-shadow: none !important;
@@ -1081,39 +1091,58 @@ if (empty($labels_to_print) && $order_id === 0) {
         print-color-adjust: exact !important;
       }
 
+      .bl-brand-header {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) 18mm !important;
+        align-items: center !important;
+        gap: 1mm !important;
+        min-height: 8mm !important;
+        margin: 0 !important;
+      }
+      .bl-brand-copy {
+        min-width: 0 !important;
+      }
       .bl-brand-title {
-        font-size: 17pt !important;
+        font-size: 11pt !important;
         color: #D31E28 !important;
+        letter-spacing: 0.5pt !important;
+        line-height: 1 !important;
         -webkit-print-color-adjust: exact !important;
       }
       .bl-reg-mark {
-        font-size: 8pt !important;
+        font-size: 5pt !important;
       }
       .bl-brand-sub-bar {
-        margin: 1mm 0 !important;
+        gap: 1mm !important;
+        margin: 0.4mm 0 !important;
+      }
+      .bl-brand-sub-line { height: 0.3mm !important; }
+      .bl-brand-sub-text {
+        font-size: 6.5pt !important;
+        letter-spacing: 0.7pt !important;
       }
       .bl-brand-sub-line {
         background-color: #D31E28 !important;
         -webkit-print-color-adjust: exact !important;
       }
       .bl-brand-sub-text {
-        font-size: 8.5pt !important;
         color: #0F2C59 !important;
         -webkit-print-color-adjust: exact !important;
       }
       .bl-brand-tagline {
-        font-size: 6.5pt !important;
+        font-size: 4.6pt !important;
         color: #0F2C59 !important;
+        letter-spacing: 0.3pt !important;
+        line-height: 1 !important;
         -webkit-print-color-adjust: exact !important;
       }
       .bl-contact-box {
-        position: absolute !important;
-        right: 1mm !important;
-        top: 50% !important;
-        transform: translateY(-50%) !important;
+        position: static !important;
+        transform: none !important;
         background-color: #D31E28 !important;
         color: #FFFFFF !important;
-        padding: 1.2mm 2.8mm !important;
+        width: 18mm !important;
+        padding: 0.7mm !important;
         border-radius: 3pt !important;
         display: flex !important;
         flex-direction: column !important;
@@ -1122,12 +1151,12 @@ if (empty($labels_to_print) && $order_id === 0) {
         text-align: center !important;
         text-decoration: none !important;
         box-shadow: none !important;
-        white-space: nowrap !important;
+        white-space: normal !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
       .bl-contact-city {
-        font-size: 6.5pt !important;
+        font-size: 5pt !important;
         font-weight: 900 !important;
         letter-spacing: 1pt !important;
         text-transform: uppercase !important;
@@ -1136,14 +1165,14 @@ if (empty($labels_to_print) && $order_id === 0) {
         -webkit-print-color-adjust: exact !important;
       }
       .bl-contact-phone {
-        font-size: 7.5pt !important;
+        font-size: 5.2pt !important;
         font-weight: 800 !important;
         letter-spacing: 0.3pt !important;
         color: #FFFFFF !important;
         line-height: 1.1 !important;
         display: inline-flex !important;
         align-items: center !important;
-        gap: 0.8mm !important;
+        gap: 0.3mm !important;
         margin-top: 0.5mm !important;
         white-space: nowrap !important;
         -webkit-print-color-adjust: exact !important;
@@ -1157,9 +1186,11 @@ if (empty($labels_to_print) && $order_id === 0) {
       .bl-product-title-bar {
         background-color: #0F2C59 !important;
         color: #FFFFFF !important;
-        font-size: 11.5pt !important;
-        padding: 1.8mm 2mm !important;
-        margin-bottom: 2mm !important;
+        font-size: 8pt !important;
+        line-height: 1.05 !important;
+        overflow-wrap: anywhere !important;
+        padding: 0.8mm 1mm !important;
+        margin: 0 !important;
         border-radius: 4pt !important;
         -webkit-print-color-adjust: exact !important;
       }
@@ -1169,6 +1200,8 @@ if (empty($labels_to_print) && $order_id === 0) {
         gap: 2% !important;
         align-items: stretch !important;
         width: 100% !important;
+        height: 39mm !important;
+        min-height: 39mm !important;
       }
       .bl-left-col {
         display: flex !important;
@@ -1186,35 +1219,45 @@ if (empty($labels_to_print) && $order_id === 0) {
         text-align: center !important;
       }
       .bl-info-table {
-        margin-bottom: 1.2mm !important;
+        margin-bottom: 0.5mm !important;
         border: 1pt solid #000000 !important;
       }
       .bl-tbl-lbl {
         background-color: #EAF2F8 !important;
-        font-size: 7.5pt !important;
-        padding: 0.8mm 1.5mm !important;
+        font-size: 6pt !important;
+        padding: 0.25mm 0.7mm !important;
+        line-height: 1.05 !important;
         -webkit-print-color-adjust: exact !important;
       }
       .bl-tbl-val {
-        font-size: 7.5pt !important;
-        padding: 0.8mm 1.5mm !important;
+        font-size: 6.3pt !important;
+        padding: 0.25mm 0.7mm !important;
+        line-height: 1.05 !important;
+        overflow-wrap: anywhere !important;
       }
       .bl-barcode-box {
         border: 1pt solid #000000 !important;
-        padding: 0.8mm 1.2mm 0.6mm !important;
+        padding: 0.3mm 0.6mm !important;
       }
       .bl-barcode-svg-wrap {
         height: 8mm !important;
+        overflow: visible !important;
+      }
+      .bl-barcode-svg-wrap svg {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: contain !important;
       }
       .bl-barcode-digits {
-        font-size: 6.8pt !important;
-        letter-spacing: 1.2px !important;
-        margin-top: 0.6mm !important;
+        font-size: 5.5pt !important;
+        letter-spacing: 0.4px !important;
+        margin-top: 0.2mm !important;
+        overflow-wrap: anywhere !important;
       }
       .bl-barcode-caption {
-        font-size: 6.8pt !important;
-        margin-top: 0.6mm !important;
-        height: 5mm !important;
+        font-size: 5.5pt !important;
+        margin-top: 0.2mm !important;
+        height: 3mm !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
@@ -1223,7 +1266,7 @@ if (empty($labels_to_print) && $order_id === 0) {
         background-color: #DCF3DD !important;
         border: 1pt solid #6EBA7A !important;
         border-radius: 8pt !important;
-        padding: 1.2mm !important;
+        padding: 0.7mm !important;
         display: flex !important;
         flex-direction: column !important;
         align-items: center !important;
@@ -1232,55 +1275,65 @@ if (empty($labels_to_print) && $order_id === 0) {
         -webkit-print-color-adjust: exact !important;
       }
       .bl-qr-header {
-        font-size: 8.5pt !important;
-        margin-bottom: 0.6mm !important;
+        font-size: 6pt !important;
+        margin-bottom: 0.2mm !important;
       }
       .bl-qr-img-frame {
-        width: 24mm !important;
-        height: 24mm !important;
-        padding: 0.6mm !important;
-        margin: 0.4mm auto !important;
+        width: 21mm !important;
+        height: 21mm !important;
+        padding: 0.4mm !important;
+        margin: 0.2mm auto !important;
       }
       .bl-qr-img {
         width: 100% !important;
         height: 100% !important;
+        object-fit: contain !important;
         -webkit-print-color-adjust: exact !important;
       }
       .bl-qr-footer-code,
       .bl-qr-footer-pack {
-        font-size: 7.2pt !important;
+        font-size: 5.4pt !important;
+        line-height: 1 !important;
+        overflow-wrap: anywhere !important;
       }
       .bl-qr-bottom-caption {
-        margin-top: 0.6mm !important;
-        height: 5mm !important;
+        margin-top: 0.2mm !important;
+        height: 3.5mm !important;
         display: flex !important;
         flex-direction: column !important;
         align-items: center !important;
         justify-content: center !important;
       }
       .bl-qr-caption-top {
-        font-size: 6.8pt !important;
+        font-size: 5.4pt !important;
       }
       .bl-qr-caption-sub {
-        font-size: 6pt !important;
+        font-size: 4.8pt !important;
       }
 
-      /* Legacy Print Dimensions */
+      /* Keep the alternate compact artwork inside the same physical label envelope. */
       .legacy-bundle-qr-card {
         box-sizing: border-box !important;
-        width: 68mm !important;
-        min-height: 78mm !important;
-        max-width: 68mm !important;
-        padding: 4.5mm 3.5mm !important;
-        border: 3.5pt solid #000000 !important;
-        border-radius: 12pt !important;
+        width: 100mm !important;
+        height: 70mm !important;
+        min-height: 70mm !important;
+        max-width: 100mm !important;
+        padding: 4mm 7mm !important;
+        border: 0.5mm solid #000000 !important;
+        border-radius: 3mm !important;
+        overflow-wrap: anywhere !important;
         page-break-inside: avoid !important;
         margin: 0 !important;
+      }
+      .legacy-bundle-qr-card img {
+        width: 24mm !important;
+        height: 24mm !important;
+        object-fit: contain !important;
       }
     }
   </style>
 </head>
-<body>
+<body class="print-mode-<?php echo htmlspecialchars($print_mode, ENT_QUOTES, 'UTF-8'); ?>">
 
 <!-- Top Navigation & Print Controls (Screen Only) -->
 <div class="no-print no-print-bar">
@@ -1329,10 +1382,14 @@ if (empty($labels_to_print) && $order_id === 0) {
         </a>
       </div>
 
-      <!-- Print / PDF Download Button -->
-      <button type="button" class="btn btn-success btn-sm fw-bold px-3 shadow-sm" onclick="printBundleLabels()">
-        <i class="bi bi-printer-fill me-1"></i> Print / Save PDF
-      </button>
+      <div class="btn-group btn-group-sm" role="group" aria-label="Bundle label print format">
+        <button type="button" class="btn btn-success fw-bold" onclick="printBundleLabels('a4')">
+          <i class="bi bi-printer-fill me-1"></i> Bundle Label — A4
+        </button>
+        <button type="button" class="btn btn-outline-light fw-bold" onclick="printBundleLabels('roll')">
+          <i class="bi bi-printer-fill me-1"></i> Bundle Label — Roll Form
+        </button>
+      </div>
     </div>
   </div>
 </div>
@@ -1341,6 +1398,11 @@ if (empty($labels_to_print) && $order_id === 0) {
 <div class="container no-print mb-4">
   <div class="bg-white p-3 rounded-3 border shadow-sm">
     <form action="print_label.php" method="GET" class="row g-2 align-items-end">
+      <?php foreach (['order_id', 'type', 'item_id', 'print_mode'] as $preservedParam): ?>
+        <?php if (isset($_GET[$preservedParam]) && $_GET[$preservedParam] !== ''): ?>
+          <input type="hidden" name="<?php echo htmlspecialchars($preservedParam, ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars((string)$_GET[$preservedParam], ENT_QUOTES, 'UTF-8'); ?>">
+        <?php endif; ?>
+      <?php endforeach; ?>
       <?php if ($qr_mode !== 'text'): ?>
         <input type="hidden" name="qr_mode" value="<?php echo htmlspecialchars($qr_mode); ?>">
       <?php endif; ?>
@@ -1430,9 +1492,9 @@ if (empty($labels_to_print) && $order_id === 0) {
         $printCopyIndex = 0;
         foreach ($labels_to_print as $index => $label):
           for ($c = 0; $c < $copies; $c++):
-            if ($printCopyIndex % 4 === 0):
+            if ($printCopyIndex % $labels_per_page === 0):
       ?>
-        <div class="bundle-print-page bundle-print-page-<?php echo $layout_style === 'legacy' ? 'legacy' : 'reference'; ?>">
+        <div class="bundle-print-page bundle-print-page-<?php echo htmlspecialchars($print_mode, ENT_QUOTES, 'UTF-8'); ?><?php echo $layout_style === 'legacy' ? ' bundle-print-page-legacy' : ''; ?>">
       <?php endif; ?>
       <?php
             $pName = !empty($label['product_name']) ? $label['product_name'] : 'RAJPRIYA NOTEBOOK';
@@ -1494,6 +1556,7 @@ if (empty($labels_to_print) && $order_id === 0) {
                 
                 <!-- A. Brand Header -->
                 <div class="bl-brand-header">
+                  <div class="bl-brand-copy">
                   <div class="bl-brand-title">
                     RAJ PRIYA<span class="bl-reg-mark">&reg;</span>
                   </div>
@@ -1504,6 +1567,7 @@ if (empty($labels_to_print) && $order_id === 0) {
                   </div>
                   <div class="bl-brand-tagline">
                     QUALITY WRITES A BRIGHTER TOMORROW
+                  </div>
                   </div>
                   <a href="tel:9443346472" class="bl-contact-box" title="Salem Contact: 9443346472">
                     <span class="bl-contact-city">SALEM</span>
@@ -1618,14 +1682,14 @@ if (empty($labels_to_print) && $order_id === 0) {
         </div>
       <?php
             $printCopyIndex++;
-            if ($printCopyIndex % 4 === 0):
+            if ($printCopyIndex % $labels_per_page === 0):
       ?>
         </div>
       <?php endif; ?>
       <?php 
           endfor;
         endforeach; 
-        if ($printCopyIndex % 4 !== 0):
+        if ($printCopyIndex % $labels_per_page !== 0):
       ?>
         </div>
       <?php endif; ?>
@@ -1634,7 +1698,7 @@ if (empty($labels_to_print) && $order_id === 0) {
 </div>
 
 <script>
-function printBundleLabels() {
+function printBundleLabels(mode) {
   const copiesInput = document.querySelector('input[name="copies"]');
   if (!copiesInput || !copiesInput.reportValidity()) {
     return;
@@ -1650,6 +1714,7 @@ function printBundleLabels() {
 
   const printUrl = new URL(window.location.href);
   printUrl.searchParams.set('copies', String(copies));
+  printUrl.searchParams.set('print_mode', mode === 'roll' ? 'roll' : 'a4');
   printUrl.searchParams.set('print_now', '1');
   window.location.assign(printUrl.toString());
 }
