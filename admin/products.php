@@ -2390,10 +2390,12 @@ function appendProductVariantRow(variant) {
     const unitStockEl = tr.querySelector('.js-variant-bundle-stock');
     const looseStockEl = tr.querySelector('.js-variant-loose-stock');
     const stockUnit = stockUnitEl.value;
+    const conversionQtyEl = tr.querySelector('.js-variant-bundle-qty');
     const unitStock = Math.max(0, parseFloat(unitStockEl.value) || 0);
     const looseStock = Math.max(0, parseFloat(looseStockEl.value) || 0);
     const total = calculateVariantStockTotal(stockUnit, bQty, unitStock, looseStock);
-    tr.querySelector('.js-variant-bundle-qty').step = stockUnit === 'Kgs' ? '0.001' : '1';
+    conversionQtyEl.min = stockUnit === 'Kgs' ? '0.001' : '1';
+    conversionQtyEl.step = stockUnit === 'Kgs' ? '0.001' : '1';
     unitStockEl.step = stockUnit === 'Kgs' ? '0.001' : '1';
     looseStockEl.step = '1';
     looseStockEl.disabled = stockUnit === 'Nos' || stockUnit === 'Kgs';
