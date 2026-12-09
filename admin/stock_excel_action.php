@@ -129,14 +129,19 @@ if ($action === 'template') {
         'Product Name',
         'Page Count',
         'Variety',
-        'Stock Quantity'
+        'Stock Quantity',
+        'Stock Unit',
+        'Conversion Quantity',
+        'Unit Stock',
+        'Loose Quantity'
     ]);
 
     // Fetch existing product variants pre-populated with current stock (expressed as total pieces)
     $stmt = $db->query("
         SELECT pv.product_code, p.name as product_name,
                COALESCE(pv.page_count, p.pages) as page_count,
-               pv.variety, pv.bundle_stock, pv.bundle_qty, pv.loose_stock, pv.stock 
+               pv.variety, pv.bundle_stock, pv.bundle_qty, pv.loose_stock, pv.stock,
+               pv.stock_unit, pv.conversion_quantity, pv.unit_stock, pv.loose_quantity
         FROM product_variants pv 
         JOIN products p ON pv.product_id = p.id 
         ORDER BY p.name ASC, pv.variety ASC
@@ -144,17 +149,16 @@ if ($action === 'template') {
     $variants = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($variants as $v) {
-        $bStock = (int)$v['bundle_stock'];
-        $bQty = max(1, (int)$v['bundle_qty']);
-        $lStock = (int)$v['loose_stock'];
-        $totPieces = ($bStock * $bQty) + $lStock;
-
         fputcsv($output, [
             $v['product_code'],
             $v['product_name'],
             $v['page_count'] !== null ? $v['page_count'] : '',
             $v['variety'],
-            $totPieces
+            $v['stock'],
+            $v['stock_unit'],
+            $v['conversion_quantity'],
+            $v['unit_stock'],
+            $v['loose_quantity']
         ]);
     }
 
@@ -185,13 +189,18 @@ if ($action === 'export') {
         'Bundle Stock',
         'Pieces Per Bundle',
         'Loose Piece Stock',
-        'Total Piece Stock (Auto Calculated)'
+        'Total Piece Stock (Auto Calculated)',
+        'Stock Unit',
+        'Conversion Quantity',
+        'Unit Stock',
+        'Loose Quantity'
     ]);
 
     $stmt = $db->query("
         SELECT pv.product_code, p.name as product_name,
                COALESCE(pv.page_count, p.pages) as page_count,
-               pv.variety, pv.bundle_stock, pv.bundle_qty, pv.loose_stock, pv.stock 
+               pv.variety, pv.bundle_stock, pv.bundle_qty, pv.loose_stock, pv.stock,
+               pv.stock_unit, pv.conversion_quantity, pv.unit_stock, pv.loose_quantity
         FROM product_variants pv 
         JOIN products p ON pv.product_id = p.id 
         ORDER BY p.name ASC, pv.variety ASC
@@ -199,21 +208,20 @@ if ($action === 'export') {
     $variants = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($variants as $v) {
-        $bStock = (int)$v['bundle_stock'];
-        $bQty = max(1, (int)$v['bundle_qty']);
-        $lStock = (int)$v['loose_stock'];
-        $totPieces = ($bStock * $bQty) + $lStock;
-
         fputcsv($output, [
             $v['product_code'],
             $v['product_name'],
             $v['page_count'] !== null ? $v['page_count'] : '',
             $v['variety'],
-            'Bundle + Piece',
-            $bStock,
-            $bQty,
-            $lStock,
-            $totPieces
+            $v['stock_unit'] === 'Bundle' ? 'Bundle + Piece' : $v['stock_unit'],
+            $v['bundle_stock'],
+            $v['conversion_quantity'],
+            $v['loose_quantity'],
+            $v['stock'],
+            $v['stock_unit'],
+            $v['conversion_quantity'],
+            $v['unit_stock'],
+            $v['loose_quantity']
         ]);
     }
 
@@ -261,6 +269,10 @@ if ($action === 'preview') {
     $ppbIdx = -1;
     $looseStockIdx = -1;
     $legacyStockIdx = -1;
+    $stockUnitIdx = -1;
+    $unitStockIdx = -1;
+    $conversionQtyIdx = -1;
+    $looseQuantityIdx = -1;
 
     foreach ($headerRow as $idx => $h) {
         $cleanH = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '', $h)));
@@ -280,6 +292,14 @@ if ($action === 'preview') {
             $looseStockIdx = $idx;
         } elseif (in_array($cleanH, ['stock', 'currentstock', 'totalpieces', 'totalpiecestock', 'totalpiecestockautocalculated', 'stockquantity', 'quantity', 'qty', 'totalstock', 'availableqty'])) {
             $legacyStockIdx = $idx;
+        } elseif (in_array($cleanH, ['stockunit', 'unit'])) {
+            $stockUnitIdx = $idx;
+        } elseif (in_array($cleanH, ['unitstock', 'unitquantity', 'stockinunit'])) {
+            $unitStockIdx = $idx;
+        } elseif (in_array($cleanH, ['conversionquantity', 'conversionqty', 'unitconversionquantity'])) {
+            $conversionQtyIdx = $idx;
+        } elseif (in_array($cleanH, ['loosequantity', 'looseqty'])) {
+            $looseQuantityIdx = $idx;
         }
     }
 
@@ -288,7 +308,7 @@ if ($action === 'preview') {
     if ($codeIdx === -1) $missingCols[] = 'HSN-PRODUCT-CODE';
     if ($varietyIdx === -1) $missingCols[] = 'Variety';
     // Must have either Bundle Stock OR regular Stock
-    if ($bundleStockIdx === -1 && $legacyStockIdx === -1) {
+    if ($bundleStockIdx === -1 && $unitStockIdx === -1 && $legacyStockIdx === -1) {
         $missingCols[] = 'Bundle Stock (or Stock/Stock Quantity)';
     }
 
@@ -324,6 +344,10 @@ if ($action === 'preview') {
         $ppbRaw = ($ppbIdx !== -1 && isset($rowValues[$ppbIdx])) ? trim((string)$rowValues[$ppbIdx]) : '';
         $looseStockRaw = ($looseStockIdx !== -1 && isset($rowValues[$looseStockIdx])) ? trim((string)$rowValues[$looseStockIdx]) : '';
         $legacyStockRaw = ($legacyStockIdx !== -1 && isset($rowValues[$legacyStockIdx])) ? trim((string)$rowValues[$legacyStockIdx]) : '';
+        $stockUnitRaw = ($stockUnitIdx !== -1 && isset($rowValues[$stockUnitIdx])) ? trim((string)$rowValues[$stockUnitIdx]) : '';
+        $unitStockRaw = ($unitStockIdx !== -1 && isset($rowValues[$unitStockIdx])) ? trim((string)$rowValues[$unitStockIdx]) : '';
+        $conversionQtyRaw = ($conversionQtyIdx !== -1 && isset($rowValues[$conversionQtyIdx])) ? trim((string)$rowValues[$conversionQtyIdx]) : '';
+        $looseQuantityRaw = ($looseQuantityIdx !== -1 && isset($rowValues[$looseQuantityIdx])) ? trim((string)$rowValues[$looseQuantityIdx]) : '';
 
         $reportBase = [
             'row' => $rowNum,
@@ -412,88 +436,83 @@ if ($action === 'preview') {
             continue;
         }
 
-        // Default Pieces Per Bundle from matched variant if not given
-        $defaultPpb = max(1, (int)($matchedVariant['bundle_qty'] ?: ($matchedVariant['prod_std_qty'] ?: 10)));
-        $newPpb = $defaultPpb;
-        if ($ppbRaw !== '') {
-            if (!is_numeric($ppbRaw) || (int)$ppbRaw <= 0) {
-                $msg = "Row $rowNum: Pieces Per Bundle must be a valid positive whole number (received \"$ppbRaw\").";
+        try {
+            $stockUnit = $stockUnitRaw !== ''
+                ? normalize_stock_unit($stockUnitRaw)
+                : normalize_stock_unit($matchedVariant['stock_unit'] ?? 'Bundle');
+        } catch (InvalidArgumentException $e) {
+            $msg = "Row $rowNum: Stock Unit must be Nos, Bundle, Packs, Kgs, or Reams.";
+            $errors[] = $msg;
+            $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Invalid Stock Unit.']);
+            continue;
+        }
+        $defaultConversion = (float)($matchedVariant['conversion_quantity'] ?? $matchedVariant['bundle_qty'] ?? $matchedVariant['prod_std_qty'] ?? 10);
+        $conversionQuantity = $conversionQtyRaw !== '' ? $conversionQtyRaw : ($ppbRaw !== '' ? $ppbRaw : $defaultConversion);
+        if (!is_numeric($conversionQuantity) || (float)$conversionQuantity <= 0
+            || ($stockUnit !== 'Kgs' && floor((float)$conversionQuantity) !== (float)$conversionQuantity)) {
+            $msg = "Row $rowNum: Conversion Quantity must be positive and whole-numbered except for Kgs.";
+            $errors[] = $msg;
+            $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Invalid Conversion Quantity.']);
+            continue;
+        }
+        $conversionQuantity = round((float)$conversionQuantity, 3);
+
+        $unitStockRaw = $unitStockRaw !== '' ? $unitStockRaw : $bundleStockRaw;
+        $looseQuantityRaw = $looseQuantityRaw !== '' ? $looseQuantityRaw : $looseStockRaw;
+        $unitStock = null;
+        $looseQuantity = null;
+        if ($unitStockRaw !== '') {
+            if (!is_numeric($unitStockRaw) || (float)$unitStockRaw < 0
+                || ($stockUnit !== 'Kgs' && floor((float)$unitStockRaw) !== (float)$unitStockRaw)) {
+                $msg = "Row $rowNum: Unit Stock must be non-negative and whole-numbered except for Kgs.";
                 $errors[] = $msg;
-                $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Invalid Pieces Per Bundle.']);
+                $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Invalid Unit Stock.']);
                 continue;
             }
-            $newPpb = (int)$ppbRaw;
+            $unitStock = round((float)$unitStockRaw, 3);
+        }
+        if ($looseQuantityRaw !== '') {
+            if (!is_numeric($looseQuantityRaw) || (float)$looseQuantityRaw < 0 || floor((float)$looseQuantityRaw) !== (float)$looseQuantityRaw) {
+                $msg = "Row $rowNum: Loose Quantity must be a non-negative whole number.";
+                $errors[] = $msg;
+                $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Invalid Loose Quantity.']);
+                continue;
+            }
+            $looseQuantity = (float)$looseQuantityRaw;
         }
 
-        // Determine Bundle Stock and Loose Piece Stock
-        $newBundleStock = 0;
-        $newLooseStock = 0;
-
-        if ($bundleStockRaw !== '') {
-            // Admin entered Bundle Stock
-            if (!is_numeric($bundleStockRaw) || floor((float)$bundleStockRaw) != (float)$bundleStockRaw) {
-                $msg = "Row $rowNum: Bundle Stock must be a valid whole number (received \"$bundleStockRaw\").";
-                $errors[] = $msg;
-                $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Invalid Bundle Stock.']);
-                continue;
-            }
-            $newBundleStock = (int)$bundleStockRaw;
-            if ($newBundleStock < 0) {
-                $msg = "Row $rowNum: Bundle Stock cannot be negative (received $newBundleStock).";
-                $errors[] = $msg;
-                $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Bundle Stock cannot be negative.']);
-                continue;
-            }
-
-            // Loose Piece Stock
-            if ($looseStockRaw !== '') {
-                if (!is_numeric($looseStockRaw) || floor((float)$looseStockRaw) != (float)$looseStockRaw) {
-                    $msg = "Row $rowNum: Loose Piece Stock must be a valid whole number (received \"$looseStockRaw\").";
-                    $errors[] = $msg;
-                    $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Invalid Loose Piece Stock.']);
-                    continue;
-                }
-                $newLooseStock = (int)$looseStockRaw;
-                if ($newLooseStock < 0) {
-                    $msg = "Row $rowNum: Loose Piece Stock cannot be negative (received $newLooseStock).";
-                    $errors[] = $msg;
-                    $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Loose Piece Stock cannot be negative.']);
-                    continue;
-                }
-            } else {
-                $newLooseStock = 0;
-            }
-        } elseif ($legacyStockRaw !== '') {
-            // Fallback: If only single stock column was provided, convert into bundles + loose
-            if (!is_numeric($legacyStockRaw) || floor((float)$legacyStockRaw) != (float)$legacyStockRaw) {
-                $msg = "Row $rowNum: Stock must be a valid whole number (received \"$legacyStockRaw\").";
+        if ($unitStock === null && $legacyStockRaw !== '') {
+            if (!is_numeric($legacyStockRaw) || (float)$legacyStockRaw < 0) {
+                $msg = "Row $rowNum: Stock must be a valid non-negative number.";
                 $errors[] = $msg;
                 $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Invalid Stock Quantity.']);
                 continue;
             }
-            $rawStock = (int)$legacyStockRaw;
-            if ($rawStock < 0) {
-                $msg = "Row $rowNum: Stock cannot be negative (received $rawStock).";
-                $errors[] = $msg;
-                $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Stock cannot be negative.']);
-                continue;
+            $totalInput = (float)$legacyStockRaw;
+            if ($stockUnit === 'Nos') {
+                $unitStock = $totalInput;
+            } elseif ($stockUnit === 'Kgs') {
+                $unitStock = $totalInput / $conversionQuantity;
+            } else {
+                $unitStock = floor($totalInput / $conversionQuantity);
+                $looseQuantity = $totalInput - ($unitStock * $conversionQuantity);
             }
-            $newBundleStock = floor($rawStock / $newPpb);
-            $newLooseStock = $rawStock % $newPpb;
-        } else {
+        }
+        if ($unitStock === null) {
             $msg = "Row $rowNum: Stock or Bundle Stock is missing for HSN-PRODUCT-CODE \"$prodCode\" ($variety).";
             $errors[] = $msg;
             $reportRows[] = array_merge($reportBase, ['status' => 'Invalid', 'message' => 'Stock quantity missing.']);
             continue;
         }
 
-        // Normalize inventory so bundles always equal floor(total pieces / pack size).
-        $newTotalPieces = ($newBundleStock * $newPpb) + $newLooseStock;
-        $stockBreakdown = calculate_stock_breakdown($newTotalPieces, $newPpb);
-        $newTotalPieces = $stockBreakdown['total_pieces'];
-        $newBundleStock = $stockBreakdown['bundle_stock'];
-        $newLooseStock = $stockBreakdown['loose_stock'];
-        $oldTotalPieces = (int)$matchedVariant['stock'];
+        $looseQuantity = $looseQuantity
+            ?? (in_array($stockUnit, ['Nos', 'Kgs'], true)
+                ? (float)($matchedVariant['loose_quantity'] ?? $matchedVariant['loose_stock'] ?? 0)
+                : 0);
+        $newTotalPieces = calculate_stock_unit_total($stockUnit, $conversionQuantity, $unitStock, $looseQuantity);
+        $newBundleStock = $stockUnit === 'Bundle' ? (int)floor($unitStock) : 0;
+        $newLooseStock = in_array($stockUnit, ['Bundle', 'Packs', 'Reams'], true) ? (int)floor($looseQuantity) : 0;
+        $oldTotalPieces = (float)$matchedVariant['stock'];
 
         $validatedRows[] = [
             'row_num' => $rowNum,
@@ -504,9 +523,15 @@ if ($action === 'preview') {
             'page_count' => $matchedPageCount,
             'variety' => $matchedVariant['variety'],
             'variety_display' => $matchedVariant['variety_display'] ?: $matchedVariant['variety'],
+            'stock_unit' => $stockUnit,
+            'conversion_quantity' => $conversionQuantity,
+            'old_unit_stock' => (float)($matchedVariant['unit_stock'] ?? $matchedVariant['bundle_stock'] ?? 0),
+            'new_unit_stock' => $unitStock,
+            'old_loose_quantity' => (float)($matchedVariant['loose_quantity'] ?? $matchedVariant['loose_stock'] ?? 0),
+            'new_loose_quantity' => $looseQuantity,
             'old_bundle_stock' => (int)$matchedVariant['bundle_stock'],
             'new_bundle_stock' => $newBundleStock,
-            'pieces_per_bundle' => $newPpb,
+            'pieces_per_bundle' => $conversionQuantity,
             'old_loose_stock' => (int)$matchedVariant['loose_stock'],
             'new_loose_stock' => $newLooseStock,
             'old_total_pieces' => $oldTotalPieces,
@@ -516,7 +541,7 @@ if ($action === 'preview') {
 
         $reportRows[] = array_merge($reportBase, [
             'status' => 'Ready (Validated)',
-            'message' => "Total pieces → $newTotalPieces ($newBundleStock Bndl × $newPpb + $newLooseStock Lse), change: " . ($newTotalPieces - $oldTotalPieces),
+            'message' => "Total {$stockUnit} stock → $newTotalPieces, change: " . ($newTotalPieces - $oldTotalPieces),
             'stock' => $newTotalPieces
         ]);
     }
@@ -596,7 +621,8 @@ if ($action === 'commit') {
     try {
         $stmtUpVariant = $db->prepare("
             UPDATE product_variants 
-            SET bundle_stock = ?, bundle_qty = ?, loose_stock = ?, stock = ?, updated_at = NOW() 
+            SET stock_unit = ?, conversion_quantity = ?, unit_stock = ?, loose_quantity = ?,
+                bundle_qty = ?, bundle_stock = ?, loose_stock = ?, stock = ?, updated_at = NOW()
             WHERE id = ?
         ");
         $stmtLog = $db->prepare("
@@ -608,24 +634,35 @@ if ($action === 'commit') {
         foreach ($items as $item) {
             $variantId = (int)$item['variant_id'];
             $productId = (int)$item['product_id'];
-            $newB = (int)$item['new_bundle_stock'];
-            $newPPB = max(1, (int)$item['pieces_per_bundle']);
-            $newL = (int)$item['new_loose_stock'];
-            $newTotal = ($newB * $newPPB) + $newL;
-            $oldTotal = (int)$item['old_total_pieces'];
+            $stockUnit = normalize_stock_unit($item['stock_unit'] ?? 'Bundle');
+            $conversionQuantity = max(0.001, (float)$item['conversion_quantity']);
+            $unitStock = max(0, (float)$item['new_unit_stock']);
+            $looseQuantity = max(0, (float)$item['new_loose_quantity']);
+            if ($stockUnit === 'Nos' || $stockUnit === 'Kgs') {
+                $looseQuantity = 0;
+            }
+            $newTotal = calculate_stock_unit_total($stockUnit, $conversionQuantity, $unitStock, $looseQuantity);
+            $newB = $stockUnit === 'Bundle' ? (int)floor($unitStock) : 0;
+            $newPPB = max(1, (int)round($conversionQuantity));
+            $newL = in_array($stockUnit, ['Bundle', 'Packs', 'Reams'], true) ? (int)floor($looseQuantity) : 0;
+            $oldTotal = (float)$item['old_total_pieces'];
             $change = $newTotal - $oldTotal;
 
-            // 1. Update product_variants with bundles, ppb, loose, and total pieces
+            // 1. Update the selected unit and its stock fields.
             $stmtUpVariant->execute([
-                $newB,
+                $stockUnit,
+                $conversionQuantity,
+                $unitStock,
+                $looseQuantity,
                 $newPPB,
+                $newB,
                 $newL,
                 $newTotal,
                 $variantId
             ]);
 
             // 2. Record in stock_history audit table
-            $logReason = "Excel Wholesale Update: " . $item['product_code'] . " [" . $item['variety'] . "] (Bundles: " . $item['old_bundle_stock'] . "→" . $newB . ", Loose: " . $item['old_loose_stock'] . "→" . $newL . ", Total Pieces: " . $oldTotal . "→" . $newTotal . ")";
+            $logReason = "Excel Stock Update: " . $item['product_code'] . " [" . $item['variety'] . "] ({$stockUnit}: " . $item['old_unit_stock'] . "→" . $unitStock . ", Total: " . $oldTotal . "→" . $newTotal . ")";
             $stmtLog->execute([
                 $productId,
                 $oldTotal,

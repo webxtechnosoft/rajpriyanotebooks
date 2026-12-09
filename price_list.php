@@ -41,7 +41,8 @@ $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $variantStmt = $db->query("
     SELECT pv.id, pv.product_id, pv.variety, pv.variety_display, pv.mrp, pv.price,
            pv.sale_price, pv.gst_rate, pv.basic_price, pv.selling_price, pv.discounted_price,
-           pv.stock, pv.bundle_stock, pv.bundle_qty
+           pv.stock, pv.bundle_stock, pv.bundle_qty, pv.stock_unit, pv.conversion_quantity,
+           pv.unit_stock, pv.loose_quantity
     FROM product_variants pv
     INNER JOIN products p ON p.id = pv.product_id
     WHERE p.active = 1
@@ -97,9 +98,11 @@ $makePriceRow = static function ($product, $variety, $variant = null, $priceType
         'sale_price' => $salePrice,
         'selling_price' => $sellingPrice,
         'discounted_price' => $discountedPrice,
-        'stock' => $variant ? (int)$variant['stock'] : (int)($product['stock'] ?? 0),
+        'stock' => $variant ? (float)$variant['stock'] : (float)($product['stock'] ?? 0),
         'bundle_stock' => $variant ? (int)$variant['bundle_stock'] : (int)($product['bundle_stock'] ?? 0),
-        'std_qty' => $variant ? max(1, (int)($variant['bundle_qty'] ?? $product['std_qty'] ?? 1)) : max(1, (int)($product['std_qty'] ?? 1))
+        'stock_unit' => $variant ? normalize_stock_unit($variant['stock_unit'] ?? 'Bundle') : 'Bundle',
+        'unit_stock' => $variant ? (float)($variant['unit_stock'] ?? $variant['bundle_stock'] ?? 0) : (float)($product['bundle_stock'] ?? 0),
+        'std_qty' => $variant ? max(0.001, (float)($variant['conversion_quantity'] ?? $variant['bundle_qty'] ?? $product['std_qty'] ?? 1)) : max(1, (int)($product['std_qty'] ?? 1))
     ];
 };
 
@@ -192,13 +195,11 @@ if ($download) {
     $tableRowsHtml = '';
     foreach ($rows as $index => $entry) {
         $product = $entry['product'];
-        $stock = (int)$entry['stock'];
-        $bundleStock = (int)$entry['bundle_stock'];
-        if ($bundleStock > 0) {
-            $availabilityText = 'In Stock (' . number_format($bundleStock) . ' Bdl / ' . number_format($stock) . ' Pcs)';
-            $isAvailable = true;
-        } elseif ($stock > 0) {
-            $availabilityText = 'In Stock (' . number_format($stock) . ' Pcs)';
+        $unitStock = (float)$entry['unit_stock'];
+        $unitStockDisplay = rtrim(rtrim(number_format($unitStock, 3, '.', ''), '0'), '.');
+        $stockUnit = $entry['stock_unit'];
+        if ($unitStock > 0) {
+            $availabilityText = 'In Stock (' . $unitStockDisplay . ' ' . $stockUnit . ')';
             $isAvailable = true;
         } else {
             $availabilityText = 'Out of Stock';
@@ -206,7 +207,10 @@ if ($download) {
         }
 
         $varietyDisplay = (string)$entry['variety_display'];
-        $stdQty = max(1, (int)$entry['std_qty']);
+        $stdQty = max(0.001, (float)$entry['std_qty']);
+        $stdQtyDisplay = $stockUnit === 'Nos'
+            ? '—'
+            : rtrim(rtrim(number_format($stdQty, 3, '.', ''), '0'), '.') . ' ' . $stockUnit;
         $mrpHtml = $entry['mrp'] !== null
             ? format_price($entry['mrp'])
             : '<span style="color: #94A3B8;">—</span>';
@@ -236,7 +240,7 @@ if ($download) {
                 <div style="font-weight: bold; color: #1E293B;">' . htmlspecialchars($varietyDisplay) . '</div>
             </td>
             <td style="text-align: center; color: #334155; font-weight: bold; vertical-align: middle;">' . (!empty($product['pages']) ? htmlspecialchars((string)$product['pages']) : '<span style="color: #94A3B8;">—</span>') . '</td>
-            <td style="text-align: center; color: #334155; font-weight: bold; vertical-align: middle;">' . number_format($stdQty) . '</td>
+            <td style="text-align: center; color: #334155; font-weight: bold; vertical-align: middle;">' . htmlspecialchars($stdQtyDisplay) . '</td>
             <td style="text-align: right; vertical-align: middle;">' . $mrpHtml . '</td>
             <td style="text-align: right; vertical-align: middle;">' . $salePriceHtml . '</td>
             <td style="text-align: right; vertical-align: middle;">' . $sellingPriceHtml . '</td>
@@ -355,7 +359,7 @@ if ($download) {
         <th style="width: 55px;">Brand</th>
         <th style="width: 40px; text-align: center;">Pages</th>
         <th style="width: 130px;">Variety</th>
-        <th style="width: 55px; text-align: center;">Std. Quantity / Bundle</th>
+        <th style="width: 55px; text-align: center;">Std. Qty / Unit</th>
         <th style="width: 55px; text-align: right;">MRP</th>
         <th style="width: 58px; text-align: right;">Sale Price</th>
         <th style="width: 66px; text-align: right;">Sell Price</th>
@@ -621,7 +625,7 @@ require_once __DIR__ . '/includes/header.php';
             <th class="px-3">Brand</th>
             <th class="px-3 text-center">Pages</th>
             <th class="px-3">Variety</th>
-            <th class="px-3 text-center">Std. Quantity / Bundle</th>
+            <th class="px-3 text-center">Std. Qty / Unit</th>
             <th class="px-3 text-nowrap text-end">MRP</th>
             <th class="px-3 text-nowrap text-end">Sale Price</th>
             <th class="px-3 text-nowrap text-end">Sell Price</th>
@@ -634,17 +638,19 @@ require_once __DIR__ . '/includes/header.php';
             <?php
               $index = $offset + $displayIndex;
               $product = $entry['product'];
-              $stock = (int)$entry['stock'];
-              $bundleStock = (int)$entry['bundle_stock'];
-              if ($bundleStock > 0) {
-                  $availability = 'In Stock (' . number_format($bundleStock) . ' Bdl / ' . number_format($stock) . ' Pcs)';
-              } elseif ($stock > 0) {
-                  $availability = 'In Stock (' . number_format($stock) . ' Pcs)';
+              $unitStock = (float)$entry['unit_stock'];
+              $unitStockDisplay = rtrim(rtrim(number_format($unitStock, 3, '.', ''), '0'), '.');
+              $stockUnit = $entry['stock_unit'];
+              if ($unitStock > 0) {
+                  $availability = 'In Stock (' . $unitStockDisplay . ' ' . $stockUnit . ')';
               } else {
                   $availability = 'Out of Stock';
               }
               $varietyDisplay = (string)$entry['variety_display'];
-              $stdQty = max(1, (int)$entry['std_qty']);
+              $stdQty = max(0.001, (float)$entry['std_qty']);
+              $stdQtyDisplay = $stockUnit === 'Nos'
+                  ? '—'
+                  : rtrim(rtrim(number_format($stdQty, 3, '.', ''), '0'), '.') . ' ' . $stockUnit;
             ?>
             <tr>
               <td class="px-3 text-secondary fw-semibold"><?php echo $index + 1; ?></td>
@@ -656,7 +662,7 @@ require_once __DIR__ . '/includes/header.php';
               <td class="px-3 py-3">
                 <div class="fw-bold text-dark"><?php echo htmlspecialchars($varietyDisplay); ?></div>
               </td>
-              <td class="px-3 py-3 text-center fw-bold"><?php echo number_format($stdQty); ?></td>
+              <td class="px-3 py-3 text-center fw-bold"><?php echo htmlspecialchars($stdQtyDisplay); ?></td>
               <td class="px-3 text-nowrap text-end price-list-price">
                 <?php echo $entry['mrp'] !== null ? format_price($entry['mrp']) : '<span class="text-muted">—</span>'; ?>
               </td>

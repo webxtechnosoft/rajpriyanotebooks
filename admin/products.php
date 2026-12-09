@@ -110,6 +110,7 @@ if (isset($_GET['action'])) {
             $variantStmt = $db->prepare("
                 SELECT id, product_code, page_count, variety, variety_display,
                        bundle_qty, bundle_stock, loose_stock, stock,
+                       stock_unit, conversion_quantity, unit_stock, loose_quantity,
                        mrp, price, sale_price, gst_rate, basic_price, selling_price, discounted_price
                 FROM product_variants
                 WHERE product_id = ?
@@ -127,8 +128,12 @@ if (isset($_GET['action'])) {
                         'variety' => $code,
                         'variety_display' => $varietyLabel,
                         'bundle_qty' => max(1, (int)($prod['std_qty'] ?? 1)),
+                        'stock_unit' => 'Bundle',
+                        'conversion_quantity' => max(1, (int)($prod['std_qty'] ?? 1)),
                         'bundle_stock' => 0,
+                        'unit_stock' => 0,
                         'loose_stock' => 0,
+                        'loose_quantity' => 0,
                         'stock' => 0,
                         'mrp' => null,
                         'price' => null,
@@ -663,6 +668,21 @@ $querySql = "
 $stmt = $db->prepare($querySql);
 $stmt->execute($queryParams);
 $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$productIds = array_map(static function ($product) { return (int)$product['id']; }, $products);
+$variantStockByProduct = [];
+if (!empty($productIds)) {
+    $stockStmt = $db->prepare("
+        SELECT product_id, stock_unit, SUM(unit_stock) AS unit_stock
+        FROM product_variants
+        WHERE product_id IN (" . implode(',', array_fill(0, count($productIds), '?')) . ")
+        GROUP BY product_id, stock_unit
+        ORDER BY product_id, stock_unit
+    ");
+    $stockStmt->execute($productIds);
+    foreach ($stockStmt->fetchAll(PDO::FETCH_ASSOC) as $stockRow) {
+        $variantStockByProduct[(int)$stockRow['product_id']][] = $stockRow;
+    }
+}
 foreach ($products as &$product) {
     $product['image'] = get_product_group_image($db, $product);
 }
@@ -1133,12 +1153,18 @@ require_once __DIR__ . '/includes/admin_header.php';
 }
 #productModal #productVariantsTable {
   width: 100%;
-  min-width: 980px;
+  min-width: 1200px;
   table-layout: fixed;
 }
 #productModal #productVariantsTable th,
 #productModal #productVariantsTable td {
   padding: 0.25rem;
+}
+#productModal #productVariantsTable thead th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+  vertical-align: middle;
 }
 #productModal #productVariantsTable .form-control {
   min-width: 0;
@@ -1358,20 +1384,24 @@ require_once __DIR__ . '/includes/admin_header.php';
 
             <!-- Stock -->
             <td class="text-nowrap">
-              <div>
-                <?php if ($prod['stock'] <= 20): ?>
-                  <span class="badge-stock-low">Pcs: <?php echo $prod['stock']; ?></span>
-                <?php else: ?>
-                  <span class="badge-stock-normal">Pcs: <?php echo $prod['stock']; ?></span>
-                <?php endif; ?>
-              </div>
-              <div class="mt-1">
-                <?php if (($prod['bundle_stock'] ?? 0) <= 0): ?>
-                  <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-1.5 py-0.5" style="font-size: 0.7rem;">Bundle: Out of Stock (0)</span>
-                <?php else: ?>
-                  <span class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0.5" style="font-size: 0.7rem;">Bundle: <?php echo $prod['bundle_stock']; ?> Bundles</span>
-                <?php endif; ?>
-              </div>
+              <?php $unitStockRows = $variantStockByProduct[(int)$prod['id']] ?? []; ?>
+              <?php if (!empty($unitStockRows)): ?>
+                <?php foreach ($unitStockRows as $unitStockRow): ?>
+                  <?php $unitName = normalize_stock_unit($unitStockRow['stock_unit'] ?? 'Bundle'); ?>
+                  <div class="mt-1">
+                    <?php if ((float)$unitStockRow['unit_stock'] <= 0): ?>
+                      <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-1.5 py-0.5" style="font-size: 0.7rem;"><?php echo htmlspecialchars($unitName); ?>: Out of Stock (0)</span>
+                    <?php else: ?>
+                      <span class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0.5" style="font-size: 0.7rem;"><?php echo htmlspecialchars($unitName); ?>: <?php echo number_format((float)$unitStockRow['unit_stock'], 3); ?></span>
+                    <?php endif; ?>
+                  </div>
+                <?php endforeach; ?>
+              <?php else: ?>
+                <span class="badge-stock-normal"><?php echo (int)$prod['stock']; ?> Pcs</span>
+                <div class="mt-1">
+                  <span class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0.5" style="font-size: 0.7rem;">Bundle: <?php echo (int)($prod['bundle_stock'] ?? 0); ?></span>
+                </div>
+              <?php endif; ?>
             </td>
 
             <!-- Status -->
@@ -1865,10 +1895,10 @@ function submitRenameBrand(event) {
                   <div>
                     <h6 class="fw-bold text-navy mb-0 d-flex align-items-center">
                       <i class="bi bi-diagram-3-fill text-gold me-2 fs-5"></i>
-                      <span>Product Varieties, Individual Pricing &amp; Bundle Stock</span>
+                      <span>Product Varieties, Individual Pricing &amp; Stock</span>
                     </h6>
                     <div class="small text-muted mt-0.5">
-                      Each variety maintains its own bundle count, stock, MRP, GST, basic price, and discount.
+                      Each variety maintains its own conversion quantity, stock unit, stock, MRP, GST, basic price, and discount.
                     </div>
                   </div>
                   <button type="button" class="btn btn-sm text-white fw-semibold px-3 shadow-xs" style="background-color: #0F2C59;" onclick="addProductVariantRow()">
@@ -1879,21 +1909,22 @@ function submitRenameBrand(event) {
                 <!-- Varieties Table Container -->
                 <div class="table-responsive product-variants-scroll border rounded-2">
                   <table class="table table-sm table-hover align-middle mb-0" id="productVariantsTable">
-                    <thead class="table-light text-navy text-nowrap sticky-top border-bottom" style="font-size: 0.78rem; z-index: 5;">
+                    <thead class="table-light text-navy sticky-top border-bottom" style="font-size: 0.78rem; z-index: 5;">
                       <tr>
-                        <th style="width: 7%;">Variety Code *</th>
-                        <th style="width: 9%;">Variety Name *</th>
-                        <th style="width: 7%;" class="text-center" title="Individual bundle count (pieces per bundle) for this variety">Bundle Count *</th>
-                        <th style="width: 7%;" class="text-center text-primary" title="Available bundles in stock">Bundle Stock</th>
-                        <th style="width: 6%;" class="text-center" title="Loose individual pieces in stock">Loose Pcs</th>
-                        <th style="width: 7%;" class="text-center text-success" title="Total pieces = (Bundles × Bundle Count) + Loose Pcs">Total Stock</th>
+                        <th style="width: 6%;">Variety Code *</th>
+                        <th style="width: 8%;">Variety Name *</th>
+                        <th style="width: 7%;" class="text-center">Unit Type</th>
+                        <th style="width: 7%;" class="text-center js-variant-heading-conversion" title="Conversion quantity">Nos Per Bundle *</th>
+                        <th style="width: 7%;" class="text-center text-primary js-variant-heading-unit-stock" title="Available stock in the selected unit">Bundle Stock</th>
+                        <th style="width: 6%;" class="text-center js-variant-heading-loose" title="Loose stock in the selected unit">Loose Pieces</th>
+                        <th style="width: 7%;" class="text-center text-success js-variant-heading-total" title="Calculated stock total">Total Pieces</th>
                         <th style="width: 6%;" title="Maximum retail price per piece">MRP (₹)</th>
                         <th style="width: 7%;" title="Calculated as half of MRP">Sale (₹)</th>
                         <th style="width: 5%;" title="GST percentage; blank uses 0%">GST (%)</th>
                         <th style="width: 7%;" title="Sale price excluding GST (Sale divided by 1 plus GST)">Basic Price (₹)</th>
                         <th style="width: 6%;" title="Discount percentage">Discount (%)</th>
                         <th style="width: 7%;" title="Final price after discount, including GST">Disc Price (₹)</th>
-                        <th style="width: 9%;">HSN-PRODUCT-CODE</th>
+                        <th style="width: 8%;">HSN-PRODUCT-CODE</th>
                         <th style="width: 4%;" class="text-center">Action</th>
                       </tr>
                     </thead>
@@ -2240,11 +2271,12 @@ function syncProductTotalStockFromVariants() {
     let firstBundleQty = 0;
 
     activeRows.forEach(function(rowEl, idx) {
-      const bQty = Math.max(1, parseInt(rowEl.querySelector('.js-variant-bundle-qty')?.value, 10) || 1);
-      const bStock = Math.max(0, parseInt(rowEl.querySelector('.js-variant-bundle-stock')?.value, 10) || 0);
-      const lStock = Math.max(0, parseInt(rowEl.querySelector('.js-variant-loose-stock')?.value, 10) || 0);
-      const totPcs = (bStock * bQty) + lStock;
-      sumBundles += bStock;
+      const bQty = Math.max(0.001, parseFloat(rowEl.querySelector('.js-variant-bundle-qty')?.value) || 0.001);
+      const bStock = Math.max(0, parseFloat(rowEl.querySelector('.js-variant-bundle-stock')?.value) || 0);
+      const lStock = Math.max(0, parseFloat(rowEl.querySelector('.js-variant-loose-stock')?.value) || 0);
+      const unit = rowEl.querySelector('.js-variant-stock-unit')?.value || 'Bundle';
+      const totPcs = calculateVariantStockTotal(unit, bQty, bStock, lStock);
+      if (unit === 'Bundle') sumBundles += bStock;
       sumTotalPieces += totPcs;
       if (idx === 0) firstBundleQty = bQty;
     });
@@ -2260,7 +2292,7 @@ function syncProductTotalStockFromVariants() {
       stdQtyHidden.value = firstBundleQty;
     }
     if (stockHelp) {
-      stockHelp.innerHTML = '<span class="text-primary fw-semibold"><i class="bi bi-arrow-repeat me-1"></i>Auto-synced from varieties (' + sumBundles + ' bdls, ' + sumTotalPieces + ' total pcs)</span>';
+      stockHelp.innerHTML = '<span class="text-primary fw-semibold"><i class="bi bi-arrow-repeat me-1"></i>Auto-synced from varieties (' + sumBundles + ' bundles, ' + Number(sumTotalPieces.toFixed(3)) + ' total)</span>';
     }
     updateBundleStockCalculation(true);
   } else {
@@ -2286,10 +2318,11 @@ function appendProductVariantRow(variant) {
   tr.dataset.variantId = String(parseInt(row.id, 10) || 0);
 
   const fallbackBundle = Math.max(1, parseInt(document.getElementById('prod_std_qty')?.value, 10) || 400);
-  const bundleQty = Math.max(1, parseInt(row.bundle_qty, 10) || fallbackBundle);
-  const bundleStock = Math.max(0, parseInt(row.bundle_stock, 10) || 0);
-  const looseStock = Math.max(0, parseInt(row.loose_stock, 10) || 0);
-  const totalStock = (bundleStock * bundleQty) + looseStock;
+  const stockUnit = ['Nos', 'Bundle', 'Packs', 'Kgs', 'Reams'].indexOf(row.stock_unit) >= 0 ? row.stock_unit : 'Bundle';
+  const bundleQty = Math.max(0.001, parseFloat(row.conversion_quantity || row.bundle_qty) || fallbackBundle);
+  const bundleStock = Math.max(0, parseFloat(row.unit_stock !== undefined ? row.unit_stock : row.bundle_stock) || 0);
+  const looseStock = Math.max(0, parseFloat(row.loose_quantity !== undefined ? row.loose_quantity : row.loose_stock) || 0);
+  const totalStock = calculateVariantStockTotal(stockUnit, bundleQty, bundleStock, looseStock);
 
   tr.innerHTML = `
     <input type="hidden" name="variants[${index}][id]" value="${parseInt(row.id, 10) || 0}">
@@ -2301,16 +2334,26 @@ function appendProductVariantRow(variant) {
       <input type="text" name="variants[${index}][variety_display]" class="form-control form-control-sm" maxlength="100" required value="${escapeHtml(row.variety_display || '')}">
     </td>
     <td class="text-center">
-      <input type="number" name="variants[${index}][bundle_qty]" class="form-control form-control-sm text-center fw-bold js-variant-bundle-qty" min="1" step="1" required value="${bundleQty}" title="Bundle Count (Pcs per Bundle)">
+      <select name="variants[${index}][stock_unit]" class="form-select form-select-sm text-center js-variant-stock-unit" aria-label="Unit Type">
+        ${['Nos', 'Bundle', 'Packs', 'Kgs', 'Reams'].map(unit => `<option value="${unit}"${unit === stockUnit ? ' selected' : ''}>${unit}</option>`).join('')}
+      </select>
     </td>
     <td class="text-center">
-      <input type="number" name="variants[${index}][bundle_stock]" class="form-control form-control-sm text-center fw-semibold text-primary border-primary-subtle js-variant-bundle-stock" min="0" step="1" value="${bundleStock}" title="Bundles in stock">
+      <input type="number" name="variants[${index}][conversion_quantity]" class="form-control form-control-sm text-center fw-bold js-variant-bundle-qty" min="0.001" step="0.001" required value="${bundleQty}" title="Conversion quantity">
+      <input type="hidden" name="variants[${index}][bundle_qty]" class="js-variant-legacy-bundle-qty" value="${Math.max(1, Math.round(bundleQty))}">
+      <span class="small text-muted js-variant-row-conversion-label d-none"></span>
     </td>
     <td class="text-center">
-      <input type="number" name="variants[${index}][loose_stock]" class="form-control form-control-sm text-center js-variant-loose-stock" min="0" step="1" value="${looseStock}" title="Loose pieces in stock">
+      <input type="number" name="variants[${index}][unit_stock]" class="form-control form-control-sm text-center fw-semibold text-primary border-primary-subtle js-variant-bundle-stock" min="0" step="0.001" value="${bundleStock}" title="${stockUnit} Stock" aria-label="${stockUnit} Stock">
+      <span class="small text-muted js-variant-row-unit-stock-label d-none"></span>
     </td>
     <td class="text-center">
-      <input type="number" name="variants[${index}][stock]" class="form-control form-control-sm text-center bg-light fw-bold text-success border-success-subtle js-variant-total-stock" readonly value="${totalStock}" title="Total Pieces">
+      <input type="number" name="variants[${index}][loose_quantity]" class="form-control form-control-sm text-center js-variant-loose-stock" min="0" step="0.001" value="${looseStock}" title="${stockUnit === 'Reams' ? 'Loose Sheets' : 'Loose pieces'} in stock">
+      <span class="small text-muted js-variant-row-loose-label d-none"></span>
+    </td>
+    <td class="text-center">
+      <input type="number" name="variants[${index}][stock]" class="form-control form-control-sm text-center bg-light fw-bold text-success border-success-subtle js-variant-total-stock" step="0.001" readonly value="${totalStock}" title="Total ${stockUnit}">
+      <span class="small text-muted js-variant-row-total-label d-none"></span>
     </td>
     <td>
       <input type="number" name="variants[${index}][mrp]" class="form-control form-control-sm text-end" min="0.01" step="0.01" placeholder="Optional" value="${row.mrp == null ? '' : escapeHtml(row.mrp)}" title="Maximum retail price per piece">
@@ -2342,17 +2385,32 @@ function appendProductVariantRow(variant) {
     </td>`;
 
   const recalcRowStock = function() {
-    const bQty = Math.max(1, parseInt(tr.querySelector('.js-variant-bundle-qty').value, 10) || 1);
-    const bStock = Math.max(0, parseInt(tr.querySelector('.js-variant-bundle-stock').value, 10) || 0);
-    const lStock = Math.max(0, parseInt(tr.querySelector('.js-variant-loose-stock').value, 10) || 0);
-    const tot = (bStock * bQty) + lStock;
-    tr.querySelector('.js-variant-total-stock').value = tot;
+    const bQty = Math.max(0.001, parseFloat(tr.querySelector('.js-variant-bundle-qty').value) || 0.001);
+    const stockUnitEl = tr.querySelector('.js-variant-stock-unit');
+    const unitStockEl = tr.querySelector('.js-variant-bundle-stock');
+    const looseStockEl = tr.querySelector('.js-variant-loose-stock');
+    const stockUnit = stockUnitEl.value;
+    const unitStock = Math.max(0, parseFloat(unitStockEl.value) || 0);
+    const looseStock = Math.max(0, parseFloat(looseStockEl.value) || 0);
+    const total = calculateVariantStockTotal(stockUnit, bQty, unitStock, looseStock);
+    tr.querySelector('.js-variant-bundle-qty').step = stockUnit === 'Kgs' ? '0.001' : '1';
+    unitStockEl.step = stockUnit === 'Kgs' ? '0.001' : '1';
+    looseStockEl.step = '1';
+    looseStockEl.disabled = stockUnit === 'Nos' || stockUnit === 'Kgs';
+    tr.querySelector('.js-variant-legacy-bundle-qty').value = String(Math.max(1, Math.round(bQty)));
+    tr.querySelector('.js-variant-total-stock').value = Number(total.toFixed(3));
+    unitStockEl.title = stockUnit + ' Stock';
+    unitStockEl.setAttribute('aria-label', stockUnit + ' Stock');
+    looseStockEl.title = (stockUnit === 'Reams' ? 'Loose Sheets' : 'Loose pieces') + ' in stock';
+    tr.querySelector('.js-variant-total-stock').title = 'Total ' + (stockUnit === 'Nos' ? 'Nos' : (stockUnit === 'Kgs' ? 'Kgs' : (stockUnit === 'Reams' ? 'Sheets' : 'Pcs')));
+    updateVariantUnitHeadings();
     syncProductTotalStockFromVariants();
   };
 
   tr.querySelector('.js-variant-bundle-qty').addEventListener('input', recalcRowStock);
   tr.querySelector('.js-variant-bundle-stock').addEventListener('input', recalcRowStock);
   tr.querySelector('.js-variant-loose-stock').addEventListener('input', recalcRowStock);
+  tr.querySelector('.js-variant-stock-unit').addEventListener('change', recalcRowStock);
 
   const mrpInput = tr.querySelector('input[name$="[mrp]"]');
   const salePriceInput = tr.querySelector('.js-variant-sale-price');
@@ -2416,12 +2474,69 @@ function appendProductVariantRow(variant) {
       tr.remove();
     }
     updateManageVariantsFlag();
+    updateVariantUnitHeadings();
     syncProductTotalStockFromVariants();
     checkProductVariantEmptyNotice();
   });
 
   tbody.appendChild(tr);
   updateManageVariantsFlag();
+  recalcRowStock();
+}
+
+function getVariantUnitColumnLabels(stockUnit) {
+  const labels = {
+    Nos: {conversion: 'Nos Per Unit', unitStock: 'Nos Stock', loose: 'Loose Pcs', total: 'Total Nos'},
+    Bundle: {conversion: 'Nos Per Bundle', unitStock: 'Bundle Stock', loose: 'Loose Pieces', total: 'Total Pieces'},
+    Packs: {conversion: 'Nos Per Pack', unitStock: 'Pack Stock', loose: 'Loose Pieces', total: 'Total Pieces'},
+    Kgs: {conversion: 'Kg Per Unit', unitStock: 'Kg Stock', loose: 'Loose Pcs', total: 'Total Kg'},
+    Reams: {conversion: 'Sheets Per Ream', unitStock: 'Ream Stock', loose: 'Loose Sheets', total: 'Total Sheets'}
+  };
+  return labels[stockUnit] || labels.Bundle;
+}
+
+function updateVariantUnitHeadings() {
+  const tbody = document.getElementById('productVariantRows');
+  if (!tbody) return;
+
+  const rows = Array.from(tbody.querySelectorAll('.js-product-variant-row:not(.d-none)'));
+  const units = rows.map(row => row.querySelector('.js-variant-stock-unit')?.value || 'Bundle');
+  const mixedUnits = new Set(units).size > 1;
+  const labels = mixedUnits
+    ? {conversion: 'Conversion Qty', unitStock: 'Unit Stock', loose: 'Loose Stock', total: 'Total Stock'}
+    : getVariantUnitColumnLabels(units[0] || 'Bundle');
+  const headers = {
+    conversion: document.querySelector('.js-variant-heading-conversion'),
+    unitStock: document.querySelector('.js-variant-heading-unit-stock'),
+    loose: document.querySelector('.js-variant-heading-loose'),
+    total: document.querySelector('.js-variant-heading-total')
+  };
+
+  headers.conversion.textContent = labels.conversion + ' *';
+  headers.unitStock.textContent = labels.unitStock;
+  headers.loose.textContent = labels.loose;
+  headers.total.textContent = labels.total;
+
+  rows.forEach(row => {
+    const rowLabels = getVariantUnitColumnLabels(row.querySelector('.js-variant-stock-unit')?.value || 'Bundle');
+    const labelsByClass = [
+      ['.js-variant-row-conversion-label', rowLabels.conversion],
+      ['.js-variant-row-unit-stock-label', rowLabels.unitStock],
+      ['.js-variant-row-loose-label', rowLabels.loose],
+      ['.js-variant-row-total-label', rowLabels.total]
+    ];
+    labelsByClass.forEach(([selector, label]) => {
+      const labelElement = row.querySelector(selector);
+      labelElement.textContent = label;
+      labelElement.classList.toggle('d-none', !mixedUnits);
+    });
+  });
+}
+
+function calculateVariantStockTotal(stockUnit, conversionQuantity, unitStock, looseQuantity) {
+  if (stockUnit === 'Nos') return unitStock;
+  if (stockUnit === 'Kgs') return conversionQuantity * unitStock;
+  return (conversionQuantity * unitStock) + looseQuantity;
 }
 
 function addProductVariantRow() {

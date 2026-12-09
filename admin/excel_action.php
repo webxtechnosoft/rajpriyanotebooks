@@ -59,7 +59,11 @@ if ($action === 'template') {
         'Variant GST Rate',
         'Variant Basic Price',
         'Variant Selling Price',
-        'Variant Discounted Price'
+        'Variant Discounted Price',
+        'Variant Stock Unit',
+        'Variant Conversion Quantity',
+        'Variant Unit Stock',
+        'Variant Loose Quantity'
     ]);
 
     // Populate template with existing product rows as reference examples
@@ -71,7 +75,8 @@ if ($action === 'template') {
     ");
     $sampleProducts = $stmt->fetchAll(PDO::FETCH_ASSOC);
     $sampleVariantStmt = $db->prepare("SELECT id, product_code, page_count, variety, variety_display,
-        bundle_qty, bundle_stock, loose_stock, stock, mrp, price, sale_price, gst_rate,
+        bundle_qty, bundle_stock, loose_stock, stock, stock_unit, conversion_quantity,
+        unit_stock, loose_quantity, mrp, price, sale_price, gst_rate,
         basic_price, selling_price, discounted_price
         FROM product_variants WHERE product_id = ? ORDER BY id ASC");
 
@@ -103,7 +108,8 @@ if ($action === 'template') {
             $v['id'], $v['product_code'], $v['variety'], $v['variety_display'],
             $v['page_count'], $v['bundle_qty'], $v['bundle_stock'], $v['loose_stock'],
             $v['stock'], $v['mrp'], $v['price'], $v['sale_price'], $v['gst_rate'],
-            $v['basic_price'], $v['selling_price'], $v['discounted_price']
+            $v['basic_price'], $v['selling_price'], $v['discounted_price'],
+            $v['stock_unit'], $v['conversion_quantity'], $v['unit_stock'], $v['loose_quantity']
             ]);
         }
     }
@@ -128,7 +134,8 @@ if ($action === 'export') {
     // Export one row for each actual variant so every client-editable value
     // remains in its own Excel cell.
     $variantStmt = $db->prepare("SELECT id, product_code, page_count, variety, variety_display,
-        bundle_qty, bundle_stock, loose_stock, stock, mrp, price, sale_price, gst_rate,
+        bundle_qty, bundle_stock, loose_stock, stock, stock_unit, conversion_quantity,
+        unit_stock, loose_quantity, mrp, price, sale_price, gst_rate,
         basic_price, selling_price, discounted_price
         FROM product_variants WHERE product_id = ? ORDER BY id ASC");
 
@@ -178,7 +185,11 @@ if ($action === 'export') {
         'Variant GST Rate',
         'Variant Basic Price',
         'Variant Selling Price',
-        'Variant Discounted Price'
+        'Variant Discounted Price',
+        'Variant Stock Unit',
+        'Variant Conversion Quantity',
+        'Variant Unit Stock',
+        'Variant Loose Quantity'
     ]);
 
     foreach ($allProducts as $p) {
@@ -213,7 +224,8 @@ if ($action === 'export') {
             $v['id'], $v['product_code'], $v['variety'], $v['variety_display'],
             $v['page_count'], $v['bundle_qty'], $v['bundle_stock'], $v['loose_stock'],
             $v['stock'], $v['mrp'], $v['price'], $v['sale_price'], $v['gst_rate'],
-            $v['basic_price'], $v['selling_price'], $v['discounted_price']
+            $v['basic_price'], $v['selling_price'], $v['discounted_price'],
+            $v['stock_unit'], $v['conversion_quantity'], $v['unit_stock'], $v['loose_quantity']
             ]);
         }
     }

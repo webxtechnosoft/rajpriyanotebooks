@@ -188,6 +188,10 @@ function map_excel_header_key($header) {
         'variant_bundle_stock' => 'variant_bundle_stock',
         'variant_loose_stock' => 'variant_loose_stock',
         'variant_stock' => 'variant_stock',
+        'variant_stock_unit' => 'variant_stock_unit',
+        'variant_conversion_quantity' => 'variant_conversion_quantity',
+        'variant_unit_stock' => 'variant_unit_stock',
+        'variant_loose_quantity' => 'variant_loose_quantity',
         'variant_mrp' => 'variant_mrp',
         'variant_regular_price' => 'variant_price',
         'variant_price' => 'variant_price',
@@ -640,7 +644,8 @@ function analyze_flat_product_import($db, $rawRows) {
         'discounted_price_unruled', 'selling_price_ruled',
         'discounted_price_ruled', 'gst_rate', 'variant_mrp', 'variant_price',
         'variant_sale_price', 'variant_gst_rate', 'variant_selling_price',
-        'variant_discounted_price'
+        'variant_discounted_price', 'variant_conversion_quantity',
+        'variant_unit_stock', 'variant_loose_quantity'
     ];
     $integerFields = [
         'gsm', 'variant_id', 'variant_page_count', 'variant_bundle_qty',
@@ -733,6 +738,26 @@ function analyze_flat_product_import($db, $rawRows) {
             if (($row[$field] ?? '') !== '' && (!ctype_digit($row[$field]) || (int)$row[$field] < 0)) {
                 $errors[] = "Row {$rowNumber}: Invalid {$field} value.";
             }
+        }
+        if (($row['variant_stock_unit'] ?? '') !== '') {
+            try {
+                normalize_stock_unit($row['variant_stock_unit']);
+            } catch (InvalidArgumentException $e) {
+                $errors[] = "Row {$rowNumber}: Variant Stock Unit must be Nos, Bundle, Packs, Kgs, or Reams.";
+            }
+        }
+        $validatedStockUnit = ($row['variant_stock_unit'] ?? '') !== ''
+            ? strtolower($row['variant_stock_unit'])
+            : 'bundle';
+        if ($validatedStockUnit !== 'kgs') {
+            foreach (['variant_conversion_quantity', 'variant_unit_stock'] as $wholeNumberField) {
+                if (($row[$wholeNumberField] ?? '') !== '' && floor((float)$row[$wholeNumberField]) !== (float)$row[$wholeNumberField]) {
+                    $errors[] = "Row {$rowNumber}: {$wholeNumberField} must be a whole number except for Kgs.";
+                }
+            }
+        }
+        if (($row['variant_loose_quantity'] ?? '') !== '' && floor((float)$row['variant_loose_quantity']) !== (float)$row['variant_loose_quantity']) {
+            $errors[] = "Row {$rowNumber}: Variant Loose Quantity must be a whole number.";
         }
 
         $variant = null;
@@ -914,7 +939,11 @@ function analyze_flat_product_import($db, $rawRows) {
                 'variety' => ($row['variety'] ?? '') !== '' ? strtoupper($row['variety']) : ($variant['variety'] ?? ''),
                 'variety_display' => ($row['variety_display'] ?? '') !== '' ? $row['variety_display'] : ($variant['variety_display'] ?? ''),
                 'bundle_qty' => ($row['variant_bundle_qty'] ?? '') !== '' ? $row['variant_bundle_qty'] : ($variant['bundle_qty'] ?? ($row['std_qty'] ?? 400)),
+                'conversion_quantity' => ($row['variant_conversion_quantity'] ?? '') !== '' ? $row['variant_conversion_quantity'] : ($row['variant_bundle_qty'] ?? ($variant['conversion_quantity'] ?? $variant['bundle_qty'] ?? ($row['std_qty'] ?? 400))),
+                'stock_unit' => ($row['variant_stock_unit'] ?? '') !== '' ? $row['variant_stock_unit'] : ($variant['stock_unit'] ?? 'Bundle'),
+                'unit_stock' => ($row['variant_unit_stock'] ?? '') !== '' ? $row['variant_unit_stock'] : ($row['variant_bundle_stock'] ?? ($variant['unit_stock'] ?? $variant['bundle_stock'] ?? 0)),
                 'bundle_stock' => ($row['variant_bundle_stock'] ?? '') !== '' ? $row['variant_bundle_stock'] : ($variant['bundle_stock'] ?? 0),
+                'loose_quantity' => ($row['variant_loose_quantity'] ?? '') !== '' ? $row['variant_loose_quantity'] : ($row['variant_loose_stock'] ?? ($variant['loose_quantity'] ?? $variant['loose_stock'] ?? 0)),
                 'loose_stock' => ($row['variant_loose_stock'] ?? '') !== '' ? $row['variant_loose_stock'] : ($variant['loose_stock'] ?? 0),
                 'stock' => ($row['variant_stock'] ?? '') !== '' ? $row['variant_stock'] : ($variant['stock'] ?? 0),
                 'mrp' => ($row['variant_mrp'] ?? '') !== '' ? $row['variant_mrp'] : ($variant['mrp'] ?? null),

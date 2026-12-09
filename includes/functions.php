@@ -425,6 +425,60 @@ if (!function_exists('calculate_stock_breakdown')) {
     }
 }
 
+if (!function_exists('get_stock_unit_options')) {
+    function get_stock_unit_options() {
+        return ['Nos', 'Bundle', 'Packs', 'Kgs', 'Reams'];
+    }
+}
+
+if (!function_exists('normalize_stock_unit')) {
+    function normalize_stock_unit($stock_unit) {
+        $stock_unit = trim((string)$stock_unit);
+        foreach (get_stock_unit_options() as $option) {
+            if (strcasecmp($stock_unit, $option) === 0) {
+                return $option;
+            }
+        }
+        throw new InvalidArgumentException('Select a valid stock unit.');
+    }
+}
+
+if (!function_exists('get_stock_unit_labels')) {
+    function get_stock_unit_labels($stock_unit) {
+        $labels = [
+            'Nos' => ['stock' => 'Nos Stock', 'loose' => 'Loose Pcs', 'total' => 'Nos'],
+            'Bundle' => ['stock' => 'Bundle Stock', 'loose' => 'Loose Pcs', 'total' => 'Pcs'],
+            'Packs' => ['stock' => 'Pack Stock', 'loose' => 'Loose Pcs', 'total' => 'Pcs'],
+            'Kgs' => ['stock' => 'Kg Stock', 'loose' => 'Loose Pcs', 'total' => 'Kgs'],
+            'Reams' => ['stock' => 'Ream Stock', 'loose' => 'Loose Sheets', 'total' => 'Sheets']
+        ];
+        return $labels[normalize_stock_unit($stock_unit)];
+    }
+}
+
+if (!function_exists('calculate_stock_unit_total')) {
+    function calculate_stock_unit_total($stock_unit, $conversion_quantity, $unit_stock, $loose_quantity = 0) {
+        $stock_unit = normalize_stock_unit($stock_unit);
+        foreach ([$conversion_quantity, $unit_stock, $loose_quantity] as $quantity) {
+            if (!is_numeric($quantity) || !is_finite((float)$quantity) || (float)$quantity < 0) {
+                throw new InvalidArgumentException('Stock quantities must be valid non-negative numbers.');
+            }
+        }
+
+        $conversion_quantity = (float)$conversion_quantity;
+        $unit_stock = (float)$unit_stock;
+        $loose_quantity = (float)$loose_quantity;
+
+        if ($stock_unit === 'Nos') {
+            return $unit_stock;
+        }
+        if ($stock_unit === 'Kgs') {
+            return $conversion_quantity * $unit_stock;
+        }
+        return ($conversion_quantity * $unit_stock) + $loose_quantity;
+    }
+}
+
 if (!function_exists('sync_product_variant_record')) {
     function sync_product_variant_record($db, $productId, $sku, $pages, $ruling_option, $std_qty, $bundle_stock, $stock) {
         $bundle_qty = max(1, (int)$std_qty);
@@ -490,10 +544,13 @@ if (!function_exists('sync_product_variant_record')) {
                 $stmt_up->execute([$p_code, $pages, $existingId]);
             } else {
                 $stmt_in = $db->prepare("
-                    INSERT INTO product_variants (product_id, product_code, page_count, variety, variety_display, bundle_qty, bundle_stock, loose_stock, stock) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO product_variants
+                        (product_id, product_code, page_count, variety, variety_display,
+                         bundle_qty, stock_unit, conversion_quantity, unit_stock, loose_quantity,
+                         bundle_stock, loose_stock, stock)
+                    VALUES (?, ?, ?, ?, ?, ?, 'Bundle', ?, ?, ?, ?, ?, ?)
                 ");
-                $stmt_in->execute([$productId, $p_code, $pages, $v['variety'], $v['variety_display'], $bundle_qty, 0, 0, 0]);
+                $stmt_in->execute([$productId, $p_code, $pages, $v['variety'], $v['variety_display'], $bundle_qty, $bundle_qty, 0, 0, 0, 0, 0]);
             }
         }
 
@@ -517,7 +574,7 @@ if (!function_exists('sync_product_variant_record')) {
                 $stock_remainder = $total_pcs % $variant_count;
                 $stmt_update_stock = $db->prepare("
                     UPDATE product_variants
-                    SET bundle_stock = ?, loose_stock = ?, stock = ?, updated_at = NOW()
+                    SET unit_stock = ?, loose_quantity = ?, bundle_stock = ?, loose_stock = ?, stock = ?, updated_at = NOW()
                     WHERE id = ?
                 ");
 
@@ -527,6 +584,8 @@ if (!function_exists('sync_product_variant_record')) {
                     $stmt_update_stock->execute([
                         $variant_stock['bundle_stock'],
                         $variant_stock['loose_stock'],
+                        $variant_stock['bundle_stock'],
+                        $variant_stock['loose_stock'],
                         $variant_stock['total_pieces'],
                         $variant_row['id']
                     ]);
@@ -534,11 +593,25 @@ if (!function_exists('sync_product_variant_record')) {
             }
         } else {
             // When product already has variants, if exactly 1 variant exists, sync the direct stock to it
-            $stmt_variant_rows = $db->prepare("SELECT id, bundle_qty, bundle_stock, loose_stock, stock, product_code, variety FROM product_variants WHERE product_id = ? ORDER BY id");
+            $stmt_variant_rows = $db->prepare("SELECT id, bundle_qty, bundle_stock, loose_stock, stock, stock_unit, product_code, variety FROM product_variants WHERE product_id = ? ORDER BY id");
             $stmt_variant_rows->execute([$productId]);
             $variant_rows = $stmt_variant_rows->fetchAll(PDO::FETCH_ASSOC);
             if (count($variant_rows) === 1) {
                 $onlyVar = $variant_rows[0];
+                if (normalize_stock_unit($onlyVar['stock_unit'] ?? 'Bundle') !== 'Bundle') {
+                    $db->prepare("
+                        UPDATE product_variants
+                        SET product_code = ?, page_count = ?, updated_at = NOW()
+                        WHERE id = ?
+                    ")->execute([$sku, $pages, $onlyVar['id']]);
+                    $db->prepare("
+                        UPDATE products
+                        SET bundle_stock = (SELECT COALESCE(SUM(bundle_stock), 0) FROM product_variants WHERE product_id = ?),
+                            stock = (SELECT COALESCE(SUM(stock), 0) FROM product_variants WHERE product_id = ?)
+                        WHERE id = ?
+                    ")->execute([$productId, $productId, $productId]);
+                    return;
+                }
                 $vBundleQty = max(1, (int)($onlyVar['bundle_qty'] ?: $bundle_qty));
                 $vStockBreakdown = calculate_stock_breakdown($stock, $vBundleQty);
                 $prevStock = (int)$onlyVar['stock'];
@@ -549,10 +622,11 @@ if (!function_exists('sync_product_variant_record')) {
 
                 $stmt_update_stock = $db->prepare("
                     UPDATE product_variants
-                    SET bundle_stock = ?, loose_stock = ?, stock = ?, bundle_qty = ?, updated_at = NOW()
+                    SET unit_stock = ?, loose_quantity = ?, bundle_stock = ?, loose_stock = ?,
+                        stock = ?, bundle_qty = ?, conversion_quantity = ?, stock_unit = 'Bundle', updated_at = NOW()
                     WHERE id = ?
                 ");
-                $stmt_update_stock->execute([$newBundle, $newLoose, $newStock, $vBundleQty, $onlyVar['id']]);
+                $stmt_update_stock->execute([$newBundle, $newLoose, $newBundle, $newLoose, $newStock, $vBundleQty, $vBundleQty, $onlyVar['id']]);
 
                 if ($newStock !== $prevStock || $newBundle !== $prevBundle) {
                     $change = $newStock - $prevStock;
@@ -586,6 +660,7 @@ function save_product_variant_records($db, $product_id, $sku, $pages, $std_qty, 
 
     $existingStmt = $db->prepare("
         SELECT id, product_code, variety, variety_display, bundle_qty, bundle_stock, loose_stock, stock,
+               stock_unit, conversion_quantity, unit_stock, loose_quantity,
                mrp, price, sale_price, gst_rate, basic_price, selling_price, discounted_price
         FROM product_variants
         WHERE product_id = ?
@@ -642,15 +717,24 @@ function save_product_variant_records($db, $product_id, $sku, $pages, $std_qty, 
         $seenCodes[$codeKey] = true;
         $seenLabels[$labelKey] = true;
 
-        $bundleQtyRaw = trim((string)($row['bundle_qty'] ?? ''));
-        if ($bundleQtyRaw === '') {
-            $bundleQtyRaw = (string)($id > 0
-                ? ($existingById[$id]['bundle_qty'] ?? 1)
+        $stockUnitRaw = trim((string)($row['stock_unit'] ?? ''));
+        $stockUnit = normalize_stock_unit($stockUnitRaw !== ''
+            ? $stockUnitRaw
+            : ($id > 0 ? ($existingById[$id]['stock_unit'] ?? 'Bundle') : 'Bundle'));
+        $conversionRaw = trim((string)($row['conversion_quantity'] ?? $row['bundle_qty'] ?? ''));
+        if ($conversionRaw === '') {
+            $conversionRaw = (string)($id > 0
+                ? ($existingById[$id]['conversion_quantity'] ?? $existingById[$id]['bundle_qty'] ?? 1)
                 : $defaultBundleQty);
         }
-        if ($bundleQtyRaw === '' || !ctype_digit($bundleQtyRaw) || (int)$bundleQtyRaw < 1) {
-            throw new InvalidArgumentException('Each variety needs a bundle quantity of at least one piece.');
+        if (!is_numeric($conversionRaw) || !is_finite((float)$conversionRaw) || (float)$conversionRaw <= 0) {
+            throw new InvalidArgumentException('Each variety needs a positive conversion quantity.');
         }
+        $conversionQuantity = round((float)$conversionRaw, 3);
+        if ($stockUnit !== 'Kgs' && floor($conversionQuantity) !== $conversionQuantity) {
+            throw new InvalidArgumentException('Conversion quantities must be whole numbers for this stock unit.');
+        }
+        $bundleQty = max(1, (int)round($conversionQuantity));
 
         $prices = [];
         foreach (['mrp', 'price', 'sale_price', 'selling_price', 'discounted_price'] as $priceField) {
@@ -705,14 +789,32 @@ function save_product_variant_records($db, $product_id, $sku, $pages, $std_qty, 
             $prices['discounted_price'] = null;
         }
 
-        $bundleStockRaw = isset($row['bundle_stock']) ? trim((string)$row['bundle_stock']) : '';
-        $looseStockRaw = isset($row['loose_stock']) ? trim((string)$row['loose_stock']) : '';
+        $bundleStockRaw = trim((string)($row['unit_stock'] ?? $row['bundle_stock'] ?? ''));
+        $looseStockRaw = trim((string)($row['loose_quantity'] ?? $row['loose_stock'] ?? ''));
         $stockRaw = isset($row['stock']) ? trim((string)$row['stock']) : '';
 
         $hasExplicitStock = ($bundleStockRaw !== '' || $looseStockRaw !== '' || $stockRaw !== '');
-        $submittedBundleStock = ($bundleStockRaw !== '' && is_numeric($bundleStockRaw)) ? max(0, (int)$bundleStockRaw) : null;
-        $submittedLooseStock = ($looseStockRaw !== '' && is_numeric($looseStockRaw)) ? max(0, (int)$looseStockRaw) : null;
-        $submittedStock = ($stockRaw !== '' && is_numeric($stockRaw)) ? max(0, (int)$stockRaw) : null;
+        if ($bundleStockRaw !== '' && (!is_numeric($bundleStockRaw) || !is_finite((float)$bundleStockRaw) || (float)$bundleStockRaw < 0)) {
+            throw new InvalidArgumentException('Stock quantities must be valid non-negative numbers.');
+        }
+        if ($looseStockRaw !== '' && (!is_numeric($looseStockRaw) || !is_finite((float)$looseStockRaw) || (float)$looseStockRaw < 0)) {
+            throw new InvalidArgumentException('Loose stock quantities must be valid non-negative numbers.');
+        }
+        if ($stockRaw !== '' && (!is_numeric($stockRaw) || !is_finite((float)$stockRaw) || (float)$stockRaw < 0)) {
+            throw new InvalidArgumentException('Total stock must be a valid non-negative number.');
+        }
+        $submittedUnitStock = $bundleStockRaw !== '' ? round((float)$bundleStockRaw, 3) : null;
+        $submittedLooseStock = $looseStockRaw !== '' ? round((float)$looseStockRaw, 3) : null;
+        if ($submittedUnitStock !== null && $stockUnit !== 'Kgs' && floor($submittedUnitStock) !== $submittedUnitStock) {
+            throw new InvalidArgumentException('Unit stock must be a whole number except for Kgs.');
+        }
+        if ($submittedLooseStock !== null && !in_array($stockUnit, ['Nos', 'Kgs'], true)
+            && floor($submittedLooseStock) !== $submittedLooseStock) {
+            throw new InvalidArgumentException('Loose stock must be a whole number.');
+        }
+        $submittedStock = ($stockRaw !== '' && is_numeric($stockRaw) && (float)$stockRaw >= 0)
+            ? round((float)$stockRaw, 3)
+            : null;
 
         $normalizedRows[] = [
             'id' => $id,
@@ -720,7 +822,9 @@ function save_product_variant_records($db, $product_id, $sku, $pages, $std_qty, 
             'product_code' => trim((string)($row['product_code'] ?? '')),
             'variety' => $code,
             'variety_display' => $label,
-            'bundle_qty' => (int)$bundleQtyRaw,
+            'bundle_qty' => $bundleQty,
+            'conversion_quantity' => $conversionQuantity,
+            'stock_unit' => $stockUnit,
             'mrp' => $prices['mrp'],
             'price' => $prices['price'],
             'sale_price' => $prices['sale_price'],
@@ -728,8 +832,8 @@ function save_product_variant_records($db, $product_id, $sku, $pages, $std_qty, 
             'basic_price' => $prices['basic_price'],
             'selling_price' => $prices['selling_price'],
             'discounted_price' => $prices['discounted_price'],
-            'bundle_stock' => $submittedBundleStock,
-            'loose_stock' => $submittedLooseStock,
+            'unit_stock' => $submittedUnitStock,
+            'loose_quantity' => $submittedLooseStock,
             'stock' => $submittedStock,
             'has_explicit_stock' => $hasExplicitStock
         ];
@@ -804,7 +908,10 @@ function save_product_variant_records($db, $product_id, $sku, $pages, $std_qty, 
             }
 
             $variantBundleQty = $row['bundle_qty'];
-            $bundleQtyChanged = (int)($oldRow['bundle_qty'] ?? 1) !== $variantBundleQty;
+            $conversionQuantity = $row['conversion_quantity'];
+            $stockUnit = $row['stock_unit'];
+            $bundleQtyChanged = (int)($oldRow['bundle_qty'] ?? 1) !== $variantBundleQty
+                || (float)($oldRow['conversion_quantity'] ?? $oldRow['bundle_qty'] ?? 1) !== $conversionQuantity;
             $variantPriceChanged = (string)($oldRow['selling_price'] ?? '') !== (string)($row['selling_price'] ?? '')
                 || (string)($oldRow['discounted_price'] ?? '') !== (string)($row['discounted_price'] ?? '')
                 || (string)($oldRow['mrp'] ?? '') !== (string)($row['mrp'] ?? '')
@@ -814,55 +921,59 @@ function save_product_variant_records($db, $product_id, $sku, $pages, $std_qty, 
                 || (string)($oldRow['gst_rate'] ?? '') !== (string)($row['gst_rate'] ?? '');
             
             $storedBundleStock = max(0, (int)($oldRow['bundle_stock'] ?? 0));
-            $storedLooseStock = max(0, (int)($oldRow['loose_stock'] ?? 0));
-            $storedStock = max(0, (int)($oldRow['stock'] ?? 0));
-
-            if (!empty($row['has_explicit_stock'])) {
-                $targetBundleStock = ($row['bundle_stock'] !== null) ? $row['bundle_stock'] : $storedBundleStock;
-                $targetLooseStock = ($row['loose_stock'] !== null) ? $row['loose_stock'] : $storedLooseStock;
-
-                if ($row['bundle_stock'] === null && $row['loose_stock'] === null && $row['stock'] !== null) {
-                    $targetBundleStock = intdiv($row['stock'], $variantBundleQty);
-                    $targetLooseStock = $row['stock'] % $variantBundleQty;
+            $storedLooseStock = max(0, (float)($oldRow['loose_quantity'] ?? $oldRow['loose_stock'] ?? 0));
+            $storedUnitStock = max(0, (float)($oldRow['unit_stock'] ?? $oldRow['bundle_stock'] ?? 0));
+            $storedStock = max(0, (float)($oldRow['stock'] ?? 0));
+            $unitStock = $row['unit_stock'] !== null ? $row['unit_stock'] : $storedUnitStock;
+            $looseQuantity = $row['loose_quantity'] !== null ? $row['loose_quantity'] : $storedLooseStock;
+            if ($row['unit_stock'] === null && $row['loose_quantity'] === null && $row['stock'] !== null) {
+                if ($stockUnit === 'Nos') {
+                    $unitStock = $row['stock'];
+                    $looseQuantity = 0;
+                } elseif ($stockUnit === 'Kgs') {
+                    $unitStock = $conversionQuantity > 0 ? $row['stock'] / $conversionQuantity : 0;
+                    $looseQuantity = 0;
+                } else {
+                    $unitStock = floor($row['stock'] / $conversionQuantity);
+                    $looseQuantity = $row['stock'] - ($unitStock * $conversionQuantity);
                 }
-
-                $rawTotalPieces = ($targetBundleStock * $variantBundleQty) + $targetLooseStock;
-                $stockBreakdown = calculate_stock_breakdown($rawTotalPieces, $variantBundleQty);
-                $effectiveBundleStock = $stockBreakdown['bundle_stock'];
-                $effectiveLooseStock = $stockBreakdown['loose_stock'];
-                $effectiveTotalPieces = $stockBreakdown['total_pieces'];
-            } else {
-                $stockBreakdown = calculate_stock_breakdown($storedStock, $variantBundleQty);
-                $effectiveBundleStock = max($storedBundleStock, $stockBreakdown['bundle_stock']);
-                $effectiveLooseStock = ($effectiveBundleStock > $stockBreakdown['bundle_stock'])
-                    ? $storedLooseStock
-                    : $stockBreakdown['loose_stock'];
-                $effectiveTotalPieces = ($effectiveBundleStock * $variantBundleQty) + $effectiveLooseStock;
             }
+            $effectiveTotalPieces = calculate_stock_unit_total(
+                $stockUnit,
+                $conversionQuantity,
+                $unitStock,
+                $looseQuantity
+            );
+            $effectiveBundleStock = $stockUnit === 'Bundle' ? (int)floor($unitStock) : 0;
+            $effectiveLooseStock = in_array($stockUnit, ['Bundle', 'Packs', 'Reams'], true)
+                ? (int)floor($looseQuantity)
+                : 0;
 
             $db->prepare("
                 UPDATE product_variants
                 SET product_code = ?, page_count = ?, variety = ?, variety_display = ?,
-                    bundle_qty = ?, bundle_stock = ?, loose_stock = ?, stock = ?,
+                    bundle_qty = ?, stock_unit = ?, conversion_quantity = ?, unit_stock = ?,
+                    loose_quantity = ?, bundle_stock = ?, loose_stock = ?, stock = ?,
                     mrp = ?, price = ?, sale_price = ?, gst_rate = ?,
                     basic_price = ?, selling_price = ?, discounted_price = ?, updated_at = NOW()
                 WHERE id = ? AND product_id = ?
             ")->execute([
                 $newProductCode, $pages, $row['variety'], $row['variety_display'],
-                $variantBundleQty, $effectiveBundleStock, $effectiveLooseStock,
+                $variantBundleQty, $stockUnit, $conversionQuantity, $unitStock,
+                $looseQuantity, $effectiveBundleStock, $effectiveLooseStock,
                 $effectiveTotalPieces, $row['mrp'], $row['price'], $row['sale_price'],
                 $row['gst_rate'], $row['basic_price'], $row['selling_price'], $row['discounted_price'],
                 $row['id'], $product_id
             ]);
 
-            $prevTotalPieces = (int)$oldRow['stock'];
+            $prevTotalPieces = (float)$oldRow['stock'];
             $prevBundleStock = (int)$oldRow['bundle_stock'];
             $prevLooseStock = (int)$oldRow['loose_stock'];
             if ($effectiveTotalPieces !== $prevTotalPieces || $effectiveBundleStock !== $prevBundleStock || $effectiveLooseStock !== $prevLooseStock) {
                 $change = $effectiveTotalPieces - $prevTotalPieces;
                 $admin = function_exists('get_current_admin') ? get_current_admin() : null;
                 $adminUser = $admin['username'] ?? 'admin';
-                $reason = "Product Management Update: " . $newProductCode . " [" . $row['variety'] . "] (Bundles: {$prevBundleStock}→{$effectiveBundleStock}, Loose: {$prevLooseStock}→{$effectiveLooseStock}, Total: {$prevTotalPieces}→{$effectiveTotalPieces})";
+                $reason = "Product Management Update: " . $newProductCode . " [" . $row['variety'] . "] ({$stockUnit}: {$storedUnitStock}→{$unitStock}, Total: {$prevTotalPieces}→{$effectiveTotalPieces})";
                 $stmtLog = $db->prepare("
                     INSERT INTO stock_history (product_id, previous_stock, new_stock, change_amount, reason, admin_username) 
                     VALUES (?, ?, ?, ?, ?, ?)
@@ -978,29 +1089,53 @@ function save_product_variant_records($db, $product_id, $sku, $pages, $std_qty, 
             }
 
             if (!empty($row['has_explicit_stock'])) {
-                $targetBundleStock = ($row['bundle_stock'] !== null) ? $row['bundle_stock'] : 0;
-                $targetLooseStock = ($row['loose_stock'] !== null) ? $row['loose_stock'] : 0;
-                if ($row['bundle_stock'] === null && $row['loose_stock'] === null && $row['stock'] !== null) {
-                    $targetBundleStock = intdiv($row['stock'], $row['bundle_qty']);
-                    $targetLooseStock = $row['stock'] % $row['bundle_qty'];
+                $unitStock = $row['unit_stock'] ?? 0;
+                $looseQuantity = $row['loose_quantity'] ?? 0;
+                if ($row['unit_stock'] === null && $row['loose_quantity'] === null && $row['stock'] !== null) {
+                    if ($row['stock_unit'] === 'Nos') {
+                        $unitStock = $row['stock'];
+                    } elseif ($row['stock_unit'] === 'Kgs') {
+                        $unitStock = $row['stock'] / $row['conversion_quantity'];
+                    } else {
+                        $unitStock = floor($row['stock'] / $row['conversion_quantity']);
+                        $looseQuantity = $row['stock'] - ($unitStock * $row['conversion_quantity']);
+                    }
                 }
-                $rawTotalPieces = ($targetBundleStock * $row['bundle_qty']) + $targetLooseStock;
-                $stockBreakdown = calculate_stock_breakdown($rawTotalPieces, $row['bundle_qty']);
-                $stockPieces = $stockBreakdown['total_pieces'];
             } else {
                 $stockPieces = $initialStockBase + ($newIndex < $initialStockRemainder ? 1 : 0);
-                $stockBreakdown = calculate_stock_breakdown($stockPieces, $row['bundle_qty']);
+                if ($row['stock_unit'] === 'Nos') {
+                    $unitStock = $stockPieces;
+                    $looseQuantity = 0;
+                } elseif ($row['stock_unit'] === 'Kgs') {
+                    $unitStock = $stockPieces / $row['conversion_quantity'];
+                    $looseQuantity = 0;
+                } else {
+                    $unitStock = floor($stockPieces / $row['conversion_quantity']);
+                    $looseQuantity = $stockPieces - ($unitStock * $row['conversion_quantity']);
+                }
             }
+            $stockPieces = calculate_stock_unit_total(
+                $row['stock_unit'],
+                $row['conversion_quantity'],
+                $unitStock,
+                $looseQuantity
+            );
+            $legacyBundleStock = $row['stock_unit'] === 'Bundle' ? (int)floor($unitStock) : 0;
+            $legacyLooseStock = in_array($row['stock_unit'], ['Bundle', 'Packs', 'Reams'], true)
+                ? (int)floor($looseQuantity)
+                : 0;
 
             $db->prepare("
                 INSERT INTO product_variants
                     (product_id, product_code, page_count, variety, variety_display,
-                     bundle_qty, bundle_stock, loose_stock, stock, mrp, price, sale_price, gst_rate,
+                     bundle_qty, stock_unit, conversion_quantity, unit_stock, loose_quantity,
+                     bundle_stock, loose_stock, stock, mrp, price, sale_price, gst_rate,
                      basic_price, selling_price, discounted_price)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ")->execute([
                 $product_id, $productCode, $pages, $row['variety'], $row['variety_display'],
-                $row['bundle_qty'], $stockBreakdown['bundle_stock'], $stockBreakdown['loose_stock'],
+                $row['bundle_qty'], $row['stock_unit'], $row['conversion_quantity'], $unitStock,
+                $looseQuantity, $legacyBundleStock, $legacyLooseStock,
                 $stockPieces, $row['mrp'], $row['price'], $row['sale_price'], $row['gst_rate'],
                 $row['basic_price'], $row['selling_price'], $row['discounted_price']
             ]);
@@ -1008,7 +1143,7 @@ function save_product_variant_records($db, $product_id, $sku, $pages, $std_qty, 
             if ($stockPieces > 0) {
                 $admin = function_exists('get_current_admin') ? get_current_admin() : null;
                 $adminUser = $admin['username'] ?? 'admin';
-                $reason = "New Variety Added: " . $productCode . " [" . $row['variety'] . "] (Bundles: {$stockBreakdown['bundle_stock']}, Loose: {$stockBreakdown['loose_stock']}, Total: {$stockPieces})";
+                $reason = "New Variety Added: " . $productCode . " [" . $row['variety'] . "] ({$row['stock_unit']}: {$unitStock}, Total: {$stockPieces})";
                 $stmtLog = $db->prepare("
                     INSERT INTO stock_history (product_id, previous_stock, new_stock, change_amount, reason, admin_username) 
                     VALUES (?, ?, ?, ?, ?, ?)

@@ -7,9 +7,9 @@ $db = getDB();
 // Handle Quick Wholesale Stock Update POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'quick_update') {
     $variant_id = (int)$_POST['variant_id'];
-    $new_bundle_stock = max(0, (int)($_POST['new_bundle_stock'] ?? 0));
-    $pieces_per_bundle_input = trim((string)($_POST['pieces_per_bundle'] ?? ''));
-    $new_loose_stock = max(0, (int)($_POST['new_loose_stock'] ?? 0));
+    $new_unit_stock = trim((string)($_POST['new_bundle_stock'] ?? '0'));
+    $conversion_input = trim((string)($_POST['pieces_per_bundle'] ?? ''));
+    $new_loose_stock = trim((string)($_POST['new_loose_stock'] ?? '0'));
     $admin = get_current_admin();
     $adminUser = $admin['username'] ?? 'admin';
 
@@ -23,29 +23,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $var = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if ($var) {
-        // Use the variant's actual pack size when the request omits it.
-        $storedPiecesPerBundle = max(1, (int)($var['bundle_qty'] ?? 1));
-        $pieces_per_bundle = ($pieces_per_bundle_input !== '' && (int)$pieces_per_bundle_input > 0)
-            ? (int)$pieces_per_bundle_input
-            : $storedPiecesPerBundle;
-
-        // Normalize inventory so bundles always equal floor(total pieces / pack size).
-        $new_total_pieces = ($new_bundle_stock * $pieces_per_bundle) + $new_loose_stock;
-        $stock_breakdown = calculate_stock_breakdown($new_total_pieces, $pieces_per_bundle);
-        $new_total_pieces = $stock_breakdown['total_pieces'];
-        $new_bundle_stock = $stock_breakdown['bundle_stock'];
-        $new_loose_stock = $stock_breakdown['loose_stock'];
-
-        $prev_total = (int)$var['stock'];
+        if (!is_numeric($new_unit_stock) || !is_finite((float)$new_unit_stock) || (float)$new_unit_stock < 0
+            || !is_numeric($new_loose_stock) || !is_finite((float)$new_loose_stock) || (float)$new_loose_stock < 0) {
+            set_flash('danger', 'Stock values must be valid non-negative numbers.');
+            header("Location: stock.php");
+            exit();
+        }
+        $stock_unit = normalize_stock_unit($var['stock_unit'] ?? 'Bundle');
+        $storedConversion = max(0.001, (float)($var['conversion_quantity'] ?? $var['bundle_qty'] ?? 1));
+        $conversion_quantity = ($conversion_input !== '' && is_numeric($conversion_input) && (float)$conversion_input > 0)
+            ? round((float)$conversion_input, 3)
+            : $storedConversion;
+        if (!is_finite($conversion_quantity) || ($stock_unit !== 'Kgs' && floor($conversion_quantity) !== $conversion_quantity)) {
+            set_flash('danger', 'Conversion quantity must be valid and whole-numbered except for Kgs.');
+            header("Location: stock.php");
+            exit();
+        }
+        if ($stock_unit !== 'Kgs' && floor((float)$new_unit_stock) !== (float)$new_unit_stock) {
+            set_flash('danger', 'Unit stock must be a whole number except for Kgs.');
+            header("Location: stock.php");
+            exit();
+        }
+        if (!in_array($stock_unit, ['Nos', 'Kgs'], true) && floor((float)$new_loose_stock) !== (float)$new_loose_stock) {
+            set_flash('danger', 'Loose stock must be a whole number.');
+            header("Location: stock.php");
+            exit();
+        }
+        if ($stock_unit !== 'Kgs' && floor($conversion_quantity) !== $conversion_quantity) {
+            set_flash('danger', 'Conversion quantity must be a whole number for this stock unit.');
+            header("Location: stock.php");
+            exit();
+        }
+        $new_unit_stock = round((float)$new_unit_stock, 3);
+        $new_loose_stock = in_array($stock_unit, ['Nos', 'Kgs'], true)
+            ? max(0, (float)($var['loose_quantity'] ?? $var['loose_stock'] ?? 0))
+            : round((float)$new_loose_stock, 3);
+        $new_total_pieces = calculate_stock_unit_total($stock_unit, $conversion_quantity, $new_unit_stock, $new_loose_stock);
+        $legacyBundleStock = $stock_unit === 'Bundle' ? (int)floor($new_unit_stock) : 0;
+        $legacyLooseStock = in_array($stock_unit, ['Bundle', 'Packs', 'Reams'], true) ? (int)floor($new_loose_stock) : 0;
+        $prev_total = (float)$var['stock'];
         $change = $new_total_pieces - $prev_total;
 
         // 1. Update variant wholesale stock
         $stmtUp = $db->prepare("
             UPDATE product_variants 
-            SET bundle_stock = ?, bundle_qty = ?, loose_stock = ?, stock = ?, updated_at = NOW() 
+            SET stock_unit = ?, conversion_quantity = ?, unit_stock = ?, loose_quantity = ?,
+                bundle_qty = ?, bundle_stock = ?, loose_stock = ?, stock = ?, updated_at = NOW()
             WHERE id = ?
         ");
-        $stmtUp->execute([$new_bundle_stock, $pieces_per_bundle, $new_loose_stock, $new_total_pieces, $variant_id]);
+        $stmtUp->execute([
+            $stock_unit, $conversion_quantity, $new_unit_stock, $new_loose_stock,
+            max(1, (int)round($conversion_quantity)), $legacyBundleStock, $legacyLooseStock,
+            $new_total_pieces, $variant_id
+        ]);
 
         // 2. Sync parent product total bundle_stock, stock, and std_qty
         $stmtSync = $db->prepare("
@@ -58,14 +88,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $stmtSync->execute([$var['product_id'], $var['product_id'], $var['product_id'], $var['product_id']]);
 
         // 3. Log to stock_history
-        $reason = "Manual Wholesale Update: " . $var['product_code'] . " [" . $var['variety'] . "] (Bundles: " . $var['bundle_stock'] . "→$new_bundle_stock, Loose: " . $var['loose_stock'] . "→$new_loose_stock, Total: {$prev_total}→{$new_total_pieces})";
+        $reason = "Manual Stock Update: " . $var['product_code'] . " [" . $var['variety'] . "] ({$stock_unit}: " . ($var['unit_stock'] ?? $var['bundle_stock']) . "→$new_unit_stock, Total: {$prev_total}→{$new_total_pieces})";
         $stmtLog = $db->prepare("
             INSERT INTO stock_history (product_id, previous_stock, new_stock, change_amount, reason, admin_username) 
             VALUES (?, ?, ?, ?, ?, ?)
         ");
         $stmtLog->execute([$var['product_id'], $prev_total, $new_total_pieces, $change, $reason, $adminUser]);
 
-        set_flash('success', "Stock for " . htmlspecialchars($var['product_name']) . " (" . htmlspecialchars($var['variety']) . ") updated: $new_bundle_stock Bundles + $new_loose_stock Loose = $new_total_pieces Total Pieces.");
+        set_flash('success', "Stock for " . htmlspecialchars($var['product_name']) . " (" . htmlspecialchars($var['variety']) . ") updated: $new_unit_stock " . htmlspecialchars($stock_unit) . ", total $new_total_pieces.");
     }
     header("Location: stock.php");
     exit();
@@ -164,6 +194,10 @@ $querySql = "
         pv.bundle_qty as pieces_per_bundle,
         pv.bundle_stock,
         pv.loose_stock,
+        pv.stock_unit,
+        pv.conversion_quantity,
+        pv.unit_stock,
+        pv.loose_quantity,
         pv.stock as total_piece_stock,
         pv.updated_at,
         p.name as product_name,
@@ -395,8 +429,8 @@ require_once __DIR__ . '/includes/admin_header.php';
   <div>
     <h3 class="stock-header-title">Wholesale Stock Management</h3>
     <p class="stock-header-sub mb-0">
-      Manage Bundle & Loose Piece Stock in bulk via Excel. 
-      <span class="text-gold fw-semibold">Total Pieces = (Bundle Stock × Pieces Per Bundle) + Loose Pieces</span>
+      Manage unit and loose stock in bulk via Excel.
+      <span class="text-gold fw-semibold">Stock totals use the selected unit and its conversion quantity.</span>
     </p>
   </div>
   
@@ -445,7 +479,7 @@ require_once __DIR__ . '/includes/admin_header.php';
       </div>
       <div>
         <div class="stock-stat-val"><?php echo number_format($totalLoose); ?></div>
-        <div class="stock-stat-lbl">Loose Piece Stock</div>
+        <div class="stock-stat-lbl">Loose Stock</div>
       </div>
     </div>
   </div>
@@ -456,7 +490,7 @@ require_once __DIR__ . '/includes/admin_header.php';
       </div>
       <div>
         <div class="stock-stat-val"><?php echo number_format($totalPieces); ?></div>
-        <div class="stock-stat-lbl">Total Piece Stock</div>
+        <div class="stock-stat-lbl">Total Stock Units</div>
       </div>
     </div>
   </div>
@@ -531,9 +565,9 @@ require_once __DIR__ . '/includes/admin_header.php';
           <th style="min-width: 240px;">Product Name</th>
           <th style="min-width: 100px;" class="text-center">Variety</th>
           <th style="min-width: 110px;" class="text-center">Pack Size</th>
-          <th style="min-width: 130px;" class="text-center">Bundle Stock</th>
-          <th style="min-width: 120px;" class="text-center">Loose Pieces</th>
-          <th style="min-width: 160px;" class="text-center">Total Piece Stock</th>
+          <th style="min-width: 130px;" class="text-center">Unit Stock</th>
+          <th style="min-width: 120px;" class="text-center">Loose Stock</th>
+          <th style="min-width: 160px;" class="text-center">Total Stock</th>
           <th style="min-width: 115px;" class="text-center">Status</th>
           <th style="min-width: 125px;" class="text-center">Last Updated</th>
           <th style="min-width: 90px;" class="text-center">Action</th>
@@ -550,10 +584,13 @@ require_once __DIR__ . '/includes/admin_header.php';
         <?php else: ?>
           <?php foreach ($items as $it): ?>
             <?php 
-              $ppb = max(1, (int)$it['pieces_per_bundle']);
-              $bndl = (int)$it['bundle_stock'];
-              $loose = (int)$it['loose_stock'];
-              $totPcs = ($bndl * $ppb) + $loose;
+              $stockUnit = normalize_stock_unit($it['stock_unit'] ?? 'Bundle');
+              $ppb = max(0.001, (float)($it['conversion_quantity'] ?? $it['pieces_per_bundle'] ?? 1));
+              $unitStock = max(0, (float)($it['unit_stock'] ?? $it['bundle_stock'] ?? 0));
+              $storedLoose = max(0, (float)($it['loose_quantity'] ?? $it['loose_stock'] ?? 0));
+              $loose = in_array($stockUnit, ['Nos', 'Kgs'], true) ? 0 : $storedLoose;
+              $totPcs = (float)$it['total_piece_stock'];
+              $unitLabels = get_stock_unit_labels($stockUnit);
             ?>
             <tr>
               <td>
@@ -575,22 +612,30 @@ require_once __DIR__ . '/includes/admin_header.php';
               </td>
               <td class="text-center">
                 <span class="badge bg-light text-dark border fw-normal" style="font-size: 0.75rem; padding: 5px 9px;">
-                  <?php echo $ppb; ?> pcs/bndl
+                  <?php echo rtrim(rtrim(number_format($ppb, 3, '.', ''), '0'), '.'); ?> / <?php echo htmlspecialchars($stockUnit); ?>
                 </span>
               </td>
               <td class="text-center">
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold" style="font-size: 0.8rem; padding: 5px 10px;">
-                  <?php echo number_format($bndl); ?> Bundles
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold" style="font-size: 0.8rem; padding: 5px 10px;" title="<?php echo htmlspecialchars($unitLabels['stock']); ?>">
+                  <?php echo rtrim(rtrim(number_format($unitStock, 3, '.', ''), '0'), '.'); ?> <?php echo htmlspecialchars($stockUnit); ?>
                 </span>
               </td>
               <td class="text-center">
                 <span class="badge bg-secondary-subtle text-secondary border fw-semibold" style="font-size: 0.8rem; padding: 5px 10px;">
-                  <?php echo number_format($loose); ?> Pcs
+                  <?php echo number_format($loose, 3); ?> <?php echo htmlspecialchars($stockUnit === 'Reams' ? 'Sheets' : 'Pcs'); ?>
                 </span>
               </td>
               <td class="text-center">
-                <div class="fw-bold text-navy" style="font-size: 0.95rem; line-height: 1.2;"><?php echo number_format($totPcs); ?> Pcs</div>
-                <div class="text-muted" style="font-size: 0.72rem; font-family: SFMono-Regular, Menlo, monospace;">(<?php echo $bndl; ?> × <?php echo $ppb; ?>) + <?php echo $loose; ?></div>
+                <div class="fw-bold text-navy" style="font-size: 0.95rem; line-height: 1.2;"><?php echo number_format($totPcs, 3); ?> <?php echo htmlspecialchars($unitLabels['total']); ?></div>
+                <div class="text-muted" style="font-size: 0.72rem; font-family: SFMono-Regular, Menlo, monospace;"><?php
+                  if ($stockUnit === 'Nos') {
+                      echo 'Stock Quantity';
+                  } elseif ($stockUnit === 'Kgs') {
+                      echo '(' . rtrim(rtrim(number_format($unitStock, 3, '.', ''), '0'), '.') . ' × ' . rtrim(rtrim(number_format($ppb, 3, '.', ''), '0'), '.') . ')';
+                  } else {
+                      echo '(' . rtrim(rtrim(number_format($unitStock, 3, '.', ''), '0'), '.') . ' × ' . rtrim(rtrim(number_format($ppb, 3, '.', ''), '0'), '.') . ') + ' . rtrim(rtrim(number_format($loose, 3, '.', ''), '0'), '.');
+                  }
+                ?></div>
               </td>
               <td class="text-center">
                 <?php if ($totPcs == 0): ?>
@@ -616,7 +661,7 @@ require_once __DIR__ . '/includes/admin_header.php';
                     <i class="bi bi-printer me-1"></i> Label
                   </a>
                   <button type="button" class="btn btn-outline-dark btn-sm fw-semibold px-2 py-1" 
-                          onclick="openWholesaleEditModal(<?php echo $it['variant_id']; ?>, '<?php echo addslashes(htmlspecialchars($it['product_name'])); ?>', '<?php echo addslashes(htmlspecialchars($it['variety'])); ?>', <?php echo $bndl; ?>, <?php echo $ppb; ?>, <?php echo $loose; ?>)">
+                          onclick="openWholesaleEditModal(<?php echo (int)$it['variant_id']; ?>, <?php echo htmlspecialchars(json_encode($it['product_name']), ENT_QUOTES, 'UTF-8'); ?>, <?php echo htmlspecialchars(json_encode($it['variety']), ENT_QUOTES, 'UTF-8'); ?>, <?php echo $unitStock; ?>, <?php echo $ppb; ?>, <?php echo $storedLoose; ?>, <?php echo htmlspecialchars(json_encode($stockUnit), ENT_QUOTES, 'UTF-8'); ?>)">
                     <i class="bi bi-pencil-square me-1"></i> Edit
                   </button>
                 </div>
@@ -730,6 +775,7 @@ require_once __DIR__ . '/includes/admin_header.php';
       <form action="stock.php" method="POST">
         <input type="hidden" name="action" value="quick_update">
         <input type="hidden" name="variant_id" id="editVariantId">
+        <input type="hidden" name="stock_unit" id="editStockUnit">
         <div class="modal-body p-4">
           <div class="mb-3">
             <label class="form-label text-muted small fw-semibold mb-0">Product & Variety</label>
@@ -738,29 +784,29 @@ require_once __DIR__ . '/includes/admin_header.php';
 
           <div class="formula-callout mb-3">
             <div class="fw-bold text-dark"><i class="bi bi-calculator me-1"></i> Auto-Calculated Formula:</div>
-            <code>Total Pieces = (Bundle Stock × Pieces Per Bundle) + Loose Pieces</code>
+            <code>Total stock uses the selected unit and its conversion quantity.</code>
           </div>
 
           <div class="row g-3 mb-3">
             <div class="col-6">
-              <label class="form-label text-dark fw-bold small">Bundle Stock (Bundles)</label>
-              <input type="number" name="new_bundle_stock" id="editBundleStock" min="0" class="form-control fw-bold" required oninput="calculateModalTotal()">
+              <label class="form-label text-dark fw-bold small" id="editUnitStockLabel">Bundle Stock (Bundles)</label>
+              <input type="number" name="new_bundle_stock" id="editBundleStock" min="0" step="0.001" class="form-control fw-bold" required oninput="calculateModalTotal()">
             </div>
             <div class="col-6">
-              <label class="form-label text-dark fw-bold small">Pieces Per Bundle</label>
-              <input type="number" name="pieces_per_bundle" id="editPpb" min="1" class="form-control fw-bold" required oninput="calculateModalTotal()">
+              <label class="form-label text-dark fw-bold small" id="editConversionLabel">Pieces Per Bundle</label>
+              <input type="number" name="pieces_per_bundle" id="editPpb" min="0.001" step="0.001" class="form-control fw-bold" required oninput="calculateModalTotal()">
             </div>
           </div>
 
           <div class="mb-3">
-            <label class="form-label text-dark fw-bold small">Loose Piece Stock (Pcs)</label>
-            <input type="number" name="new_loose_stock" id="editLooseStock" min="0" class="form-control fw-bold" required oninput="calculateModalTotal()">
+            <label class="form-label text-dark fw-bold small" id="editLooseLabel">Loose Piece Stock (Pcs)</label>
+            <input type="number" name="new_loose_stock" id="editLooseStock" min="0" step="0.001" class="form-control fw-bold" required oninput="calculateModalTotal()">
           </div>
 
           <!-- Live Formula Output Box -->
           <div class="bg-light p-3 rounded border text-center">
-            <div class="small text-muted mb-1 text-uppercase fw-semibold">Resulting Total Piece Stock:</div>
-            <div class="fs-4 fw-bold text-navy" id="editLiveTotal">0 Pieces</div>
+            <div class="small text-muted mb-1 text-uppercase fw-semibold" id="editTotalLabel">Resulting Total Stock:</div>
+            <div class="fs-4 fw-bold text-navy" id="editLiveTotal">0</div>
             <div class="small text-muted font-monospace" id="editLiveFormula">(0 × 10) + 0 = 0</div>
           </div>
         </div>
@@ -784,7 +830,7 @@ require_once __DIR__ . '/includes/admin_header.php';
           <i class="bi bi-file-earmark-spreadsheet text-gold fs-4"></i>
           <div>
             <h5 class="modal-title fw-bold fs-6 mb-0">Upload Stock Excel → Bulk Wholesale Update</h5>
-            <div class="small text-light opacity-75" style="font-size: 0.75rem;">Fast, validated bulk update for Bundle Stock & Loose Pieces</div>
+            <div class="small text-light opacity-75" style="font-size: 0.75rem;">Fast, validated bulk update for unit stock and loose quantities</div>
           </div>
         </div>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" id="modalCloseBtn"></button>
@@ -808,7 +854,7 @@ require_once __DIR__ . '/includes/admin_header.php';
           </div>
 
           <div class="formula-callout mb-3">
-            <strong><i class="bi bi-magic me-1"></i> Automatic Calculation:</strong> Total Piece Stock is calculated automatically from the stock value you provide. If using bundle columns, Total = <code>(Bundle Stock × Pieces Per Bundle) + Loose Piece Stock</code>; if using <code>Stock Quantity</code> alone, it is converted to bundles+loose using the variant's pack size.
+            <strong><i class="bi bi-magic me-1"></i> Automatic Calculation:</strong> Stock totals are calculated using the selected unit and conversion quantity. <code>Stock Quantity</code> can also be imported for backward compatibility.
           </div>
 
           <form id="excelStockForm" enctype="multipart/form-data">
@@ -883,10 +929,10 @@ require_once __DIR__ . '/includes/admin_header.php';
                   <th>Product</th>
                   <th style="width: 80px;">Page Count</th>
                   <th style="width: 80px;">Variety</th>
-                  <th class="text-center" style="width: 90px;">Pack Size</th>
-                  <th class="text-center" style="width: 120px;">Bundle Stock</th>
-                  <th class="text-center" style="width: 110px;">Loose Pieces</th>
-                  <th class="text-center" style="width: 150px;">Total Piece Stock</th>
+                  <th class="text-center" style="width: 90px;">Conversion Qty</th>
+                  <th class="text-center" style="width: 120px;">Unit Stock</th>
+                  <th class="text-center" style="width: 110px;">Loose Stock</th>
+                  <th class="text-center" style="width: 150px;">Total Stock</th>
                   <th class="text-center" style="width: 90px;">Change</th>
                 </tr>
               </thead>
@@ -915,9 +961,12 @@ require_once __DIR__ . '/includes/admin_header.php';
 
 <script>
 // Open Quick Edit Modal for Single Variant
-function openWholesaleEditModal(variantId, prodName, variety, bundleStock, ppb, looseStock) {
+function openWholesaleEditModal(variantId, prodName, variety, bundleStock, ppb, looseStock, stockUnit) {
+  const units = ['Nos', 'Bundle', 'Packs', 'Kgs', 'Reams'];
+  const selectedUnit = units.indexOf(stockUnit) >= 0 ? stockUnit : 'Bundle';
   document.getElementById('editVariantId').value = variantId;
   document.getElementById('editProdTitle').textContent = prodName + ' (' + variety + ')';
+  document.getElementById('editStockUnit').value = selectedUnit;
   document.getElementById('editBundleStock').value = bundleStock;
   document.getElementById('editPpb').value = ppb;
   document.getElementById('editLooseStock').value = looseStock;
@@ -926,13 +975,25 @@ function openWholesaleEditModal(variantId, prodName, variety, bundleStock, ppb, 
 }
 
 function calculateModalTotal() {
-  const b = Math.max(0, parseInt(document.getElementById('editBundleStock').value) || 0);
-  const ppb = Math.max(1, parseInt(document.getElementById('editPpb').value) || 1);
-  const l = Math.max(0, parseInt(document.getElementById('editLooseStock').value) || 0);
-  const total = (b * ppb) + l;
-
-  document.getElementById('editLiveTotal').textContent = total.toLocaleString() + ' Pieces';
-  document.getElementById('editLiveFormula').textContent = `(${b} × ${ppb}) + ${l} = ${total}`;
+  const unit = document.getElementById('editStockUnit').value || 'Bundle';
+  const stockInput = document.getElementById('editBundleStock');
+  const b = Math.max(0, parseFloat(stockInput.value) || 0);
+  const ppb = Math.max(0.001, parseFloat(document.getElementById('editPpb').value) || 0.001);
+  const l = Math.max(0, parseFloat(document.getElementById('editLooseStock').value) || 0);
+  const total = unit === 'Nos' ? b : (unit === 'Kgs' ? b * ppb : (b * ppb) + l);
+  stockInput.step = unit === 'Kgs' ? '0.001' : '1';
+  document.getElementById('editPpb').step = unit === 'Kgs' ? '0.001' : '1';
+  document.getElementById('editLooseStock').disabled = unit === 'Nos' || unit === 'Kgs';
+  const unitNames = {Nos: 'Nos', Bundle: 'Bundle', Packs: 'Pack', Kgs: 'Kg', Reams: 'Ream'};
+  const totalNames = {Nos: 'Nos', Bundle: 'Pcs', Packs: 'Pcs', Kgs: 'Kgs', Reams: 'Sheets'};
+  document.getElementById('editUnitStockLabel').textContent = unitNames[unit] + ' Stock';
+  document.getElementById('editConversionLabel').textContent = unit === 'Kgs' ? 'Kg Count' : (unit === 'Reams' ? 'Ream Count' : (unit === 'Packs' ? 'Pack Count' : 'Bundle Count'));
+  document.getElementById('editLooseLabel').textContent = unit === 'Reams' ? 'Loose Sheets' : 'Loose Piece Stock (Pcs)';
+  document.getElementById('editTotalLabel').textContent = 'Resulting Total ' + totalNames[unit] + ' Stock:';
+  document.getElementById('editLiveTotal').textContent = Number(total.toFixed(3)).toLocaleString() + ' ' + totalNames[unit];
+  document.getElementById('editLiveFormula').textContent = unit === 'Nos'
+    ? 'Stock Quantity = ' + b
+    : (unit === 'Kgs' ? `(${b} × ${ppb}) = ${Number(total.toFixed(3))}` : `(${b} × ${ppb}) + ${l} = ${Number(total.toFixed(3))}`);
 }
 
 // File Drag & Drop Handling
@@ -1057,18 +1118,18 @@ function renderPreviewTable(items, count) {
       <td><strong>${escapeHtml(it.product_name)}</strong></td>
       <td class="text-center text-muted">${escapeHtml(it.page_count ?? '')}</td>
       <td><span class="badge bg-light text-dark border">${escapeHtml(it.variety)}</span></td>
-      <td class="text-center text-muted">${it.pieces_per_bundle} pcs</td>
+      <td class="text-center text-muted">${it.conversion_quantity} ${escapeHtml(it.stock_unit)}</td>
       <td class="text-center">
-        <span class="text-muted text-decoration-line-through">${it.old_bundle_stock}</span> 
-        &rarr; <strong class="text-primary">${it.new_bundle_stock} Bndl</strong>
+        <span class="text-muted text-decoration-line-through">${it.old_unit_stock}</span>
+        &rarr; <strong class="text-primary">${it.new_unit_stock} ${escapeHtml(it.stock_unit)}</strong>
       </td>
       <td class="text-center">
-        <span class="text-muted text-decoration-line-through">${it.old_loose_stock}</span> 
-        &rarr; <strong class="text-secondary">${it.new_loose_stock} Pcs</strong>
+        <span class="text-muted text-decoration-line-through">${it.old_loose_quantity}</span>
+        &rarr; <strong class="text-secondary">${it.new_loose_quantity} ${it.stock_unit === 'Reams' ? 'Sheets' : 'Pcs'}</strong>
       </td>
       <td class="text-center">
-        <div class="fw-bold text-navy">${it.new_total_pieces} Pcs</div>
-        <div class="small text-muted" style="font-size: 0.68rem; font-family: monospace;">(${it.new_bundle_stock} × ${it.pieces_per_bundle}) + ${it.new_loose_stock}</div>
+        <div class="fw-bold text-navy">${it.new_total_pieces} ${it.stock_unit === 'Nos' ? 'Nos' : (it.stock_unit === 'Kgs' ? 'Kgs' : (it.stock_unit === 'Reams' ? 'Sheets' : 'Pcs'))}</div>
+        <div class="small text-muted" style="font-size: 0.68rem; font-family: monospace;">${it.stock_unit === 'Nos' ? 'Stock Quantity' : `(${it.new_unit_stock} × ${it.conversion_quantity})${it.stock_unit === 'Kgs' ? '' : ` + ${it.new_loose_quantity}`}`}</div>
       </td>
       <td class="text-center">${chgBadge}</td>
     `;

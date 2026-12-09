@@ -237,7 +237,7 @@ CREATE TABLE `products` (
   `description` text NOT NULL,
   `price` decimal(10,2) NOT NULL,
   `sale_price` decimal(10,2) DEFAULT NULL,
-  `stock` int(11) NOT NULL DEFAULT 50,
+  `stock` decimal(14,3) NOT NULL DEFAULT 50.000,
   `bundle_stock` int(11) NOT NULL DEFAULT 0,
   `pages` int(11) NOT NULL DEFAULT 192,
   `size` varchar(50) NOT NULL DEFAULT 'A4 Size',
@@ -294,7 +294,7 @@ CREATE TABLE `product_variants` (
   `bundle_qty` int(11) DEFAULT NULL,
   `bundle_stock` int(11) NOT NULL DEFAULT 0,
   `loose_stock` int(11) NOT NULL DEFAULT 0,
-  `stock` int(11) NOT NULL DEFAULT 50,
+  `stock` decimal(14,3) NOT NULL DEFAULT 50.000,
   `mrp` decimal(10,2) DEFAULT NULL,
   `price` decimal(10,2) DEFAULT NULL,
   `sale_price` decimal(10,2) DEFAULT NULL,
@@ -303,7 +303,11 @@ CREATE TABLE `product_variants` (
   `selling_price` decimal(10,2) DEFAULT NULL,
   `discounted_price` decimal(10,2) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `stock_unit` varchar(16) NOT NULL DEFAULT 'Bundle',
+  `conversion_quantity` decimal(14,3) DEFAULT NULL,
+  `unit_stock` decimal(14,3) NOT NULL DEFAULT 0.000,
+  `loose_quantity` decimal(14,3) NOT NULL DEFAULT 0.000
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 INSERT INTO `product_variants` (`id`, `product_id`, `product_code`, `page_count`, `variety`, `variety_display`, `bundle_qty`, `bundle_stock`, `loose_stock`, `stock`, `selling_price`, `discounted_price`, `created_at`, `updated_at`) VALUES
@@ -373,6 +377,11 @@ INSERT INTO `product_variants` (`id`, `product_id`, `product_code`, `page_count`
 (64, 205, 'RP-OCT26-POW-192-SQ', 192, 'SQ', 'Square', 320, 0, 160, 160, NULL, NULL, '2026-10-15 13:31:39', '2026-10-21 07:34:19'),
 (65, 205, 'RP-OCT26-POW-192-OS', 192, 'OS', 'OS', 320, 120, 160, 38560, NULL, NULL, '2026-10-15 13:31:39', '2026-10-21 07:34:19');
 
+UPDATE `product_variants`
+SET `conversion_quantity` = COALESCE(`bundle_qty`, 1),
+    `unit_stock` = `bundle_stock`,
+    `loose_quantity` = `loose_stock`;
+
 CREATE TABLE `reviews` (
   `id` int(11) NOT NULL,
   `product_id` int(11) NOT NULL,
@@ -407,9 +416,9 @@ INSERT INTO `settings` (`id`, `setting_key`, `setting_value`, `created_at`, `upd
 CREATE TABLE `stock_history` (
   `id` int(11) NOT NULL,
   `product_id` int(11) NOT NULL,
-  `previous_stock` int(11) NOT NULL,
-  `new_stock` int(11) NOT NULL,
-  `change_amount` int(11) NOT NULL,
+  `previous_stock` decimal(14,3) NOT NULL,
+  `new_stock` decimal(14,3) NOT NULL,
+  `change_amount` decimal(14,3) NOT NULL,
   `reason` varchar(255) DEFAULT 'Manual Stock Update',
   `admin_username` varchar(50) DEFAULT 'admin',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
