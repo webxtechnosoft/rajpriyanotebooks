@@ -319,6 +319,22 @@ $current_admin_page = basename($_SERVER['PHP_SELF']);
         padding: 0 !important;
       }
 
+      .invoice-customer-grid .col-md-6 {
+        width: 50% !important;
+        flex: 0 0 50% !important;
+        max-width: 50% !important;
+        padding: 0 6px !important;
+      }
+
+      .invoice-customer-grid .invoice-customer-card {
+        background: #F8FAFC !important;
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 6px !important;
+        padding: 10px !important;
+        overflow-wrap: break-word;
+        word-wrap: break-word;
+      }
+
       .bg-white, .p-4, .border, .rounded-3,
       .admin-main .p-4, .admin-main .px-4, .admin-main .py-4,
       .admin-main .p-5, .admin-main .py-5 {

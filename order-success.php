@@ -297,15 +297,13 @@ function render_customer_tax_invoice_block($order, $order_items, $logos, $order_
         </tr>
       <?php endif; ?>
       <?php endif; ?>
-      <?php if ($order['delivery_fee'] > 0): ?>
-        <tr>
-          <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #475569;">Delivery Fee:</td>
-          <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order['delivery_fee']); ?></td>
-        </tr>
-      <?php endif; ?>
+      <tr>
+        <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #475569;">Delivery Fee:</td>
+        <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo ($order['delivery_fee'] > 0) ? format_price($order['delivery_fee']) : 'TO PAY'; ?></td>
+      </tr>
       <tr style="background: #17243A; color: #FFFFFF; font-size: 0.95rem;">
         <td colspan="7" style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; text-transform: uppercase;">Grand Total:</td>
-        <td style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; color: #C89B3C;"><?php echo format_price($order_gst['grand_total']); ?></td>
+        <td style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; color: #C89B3C;"><?php echo format_price($order['subtotal']); ?></td>
     </tfoot>
   </table>
 
@@ -711,7 +709,7 @@ require_once __DIR__ . '/includes/header.php';
         </div>
         <div class="quick-summary-item">
           <span class="quick-summary-label">Grand Total</span>
-          <span class="quick-summary-value text-gold"><?php echo format_price($order_gst['grand_total']); ?></span>
+          <span class="quick-summary-value text-gold"><?php echo format_price($order['subtotal']); ?></span>
         </div>
       </div>
     </div>
@@ -1002,15 +1000,13 @@ require_once __DIR__ . '/includes/header.php';
                 <td class="text-end text-navy fw-semibold border-0"><?php echo format_price($order_gst['total_gst']); ?></td>
               </tr>
             <?php endif; ?>
-            <?php if ($order['delivery_fee'] > 0): ?>
-              <tr>
-                <td colspan="5" class="text-end fw-semibold text-navy small border-0">Delivery Fee:</td>
-                <td class="text-end fw-bold text-navy border-0"><?php echo format_price($order['delivery_fee']); ?></td>
-              </tr>
-            <?php endif; ?>
+            <tr>
+              <td colspan="5" class="text-end fw-semibold text-navy small border-0">Delivery Fee:</td>
+              <td class="text-end fw-bold text-navy border-0"><?php echo ($order['delivery_fee'] > 0) ? format_price($order['delivery_fee']) : 'TO PAY'; ?></td>
+            </tr>
             <tr class="fs-5 fw-bold bg-light">
               <td colspan="5" class="text-end text-navy border-top">Grand Total:</td>
-              <td class="text-end text-gold border-top"><?php echo format_price($order_gst['grand_total']); ?></td>
+              <td class="text-end text-gold border-top"><?php echo format_price($order['subtotal']); ?></td>
             </tr>
           </tfoot>
         </table>

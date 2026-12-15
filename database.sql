@@ -686,6 +686,7 @@ CREATE TABLE IF NOT EXISTS `quotation_items` (
   `total_pieces` int(11) NOT NULL DEFAULT 1,
   `unit_price` decimal(10,2) NOT NULL DEFAULT 0.00,
   `discount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `discount_percent` decimal(12,8) NOT NULL DEFAULT 0.00000000,
   `total_price` decimal(10,2) NOT NULL DEFAULT 0.00,
   `gst_rate` decimal(5,2) NOT NULL DEFAULT 18.00,
   `taxable_amount` decimal(10,2) NOT NULL DEFAULT 0.00,

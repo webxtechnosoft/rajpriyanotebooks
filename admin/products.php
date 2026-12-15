@@ -53,12 +53,135 @@ if (isset($_GET['action'])) {
         exit();
     }
 
+    if ($_GET['action'] === 'rename_product_option' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        header('Content-Type: application/json');
+        $type = isset($_POST['type']) && is_string($_POST['type']) ? $_POST['type'] : '';
+        $newName = isset($_POST['new_name']) && is_string($_POST['new_name'])
+            ? trim(sanitize($_POST['new_name']))
+            : '';
+
+        if (!in_array($type, ['category', 'size', 'binding'], true)) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Choose a valid product option to edit.']);
+            exit();
+        }
+        if ($newName === '') {
+            echo json_encode(['success' => false, 'message' => 'The new value cannot be empty.']);
+            exit();
+        }
+
+        $maxLength = $type === 'category' ? 100 : 50;
+        if (strlen($newName) > $maxLength) {
+            echo json_encode(['success' => false, 'message' => ucfirst($type) . ' must be ' . $maxLength . ' characters or fewer.']);
+            exit();
+        }
+
+        try {
+            if ($type === 'category') {
+                $categoryId = isset($_POST['category_id']) ? (int)$_POST['category_id'] : 0;
+                if ($categoryId <= 0) {
+                    echo json_encode(['success' => false, 'message' => 'Select a category to edit.']);
+                    exit();
+                }
+
+                $currentStmt = $db->prepare("SELECT id, name FROM categories WHERE id = ?");
+                $currentStmt->execute([$categoryId]);
+                $current = $currentStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$current) {
+                    echo json_encode(['success' => false, 'message' => 'The selected category no longer exists. Refresh and try again.']);
+                    exit();
+                }
+
+                $duplicateStmt = $db->prepare("SELECT COUNT(*) FROM categories WHERE id != ? AND LOWER(TRIM(name)) = LOWER(TRIM(?))");
+                $duplicateStmt->execute([$categoryId, $newName]);
+                if ((int)$duplicateStmt->fetchColumn() > 0) {
+                    echo json_encode(['success' => false, 'message' => 'A different category already uses that name.']);
+                    exit();
+                }
+
+                $baseSlug = strtolower(trim(preg_replace('/[^A-Za-z0-9-]+/', '-', $newName), '-'));
+                $baseSlug = substr($baseSlug === '' ? 'category' : $baseSlug, 0, 85);
+                $slug = $baseSlug;
+                $suffix = 1;
+                $slugStmt = $db->prepare("SELECT COUNT(*) FROM categories WHERE slug = ? AND id != ?");
+                do {
+                    $slugStmt->execute([$slug, $categoryId]);
+                    if ((int)$slugStmt->fetchColumn() === 0) {
+                        break;
+                    }
+                    $slug = $baseSlug . '-' . $categoryId . ($suffix > 1 ? '-' . $suffix : '');
+                    $suffix++;
+                } while (true);
+
+                $updateStmt = $db->prepare("UPDATE categories SET name = ?, slug = ? WHERE id = ?");
+                $updateStmt->execute([$newName, $slug, $categoryId]);
+                echo json_encode([
+                    'success' => true,
+                    'type' => $type,
+                    'id' => $categoryId,
+                    'old_name' => $current['name'],
+                    'new_name' => $newName,
+                    'updated_count' => (int)$db->query("SELECT COUNT(*) FROM products WHERE category_id = " . $categoryId)->fetchColumn(),
+                    'message' => 'Category updated successfully. Existing products remain linked.'
+                ]);
+                exit();
+            }
+
+            $column = $type === 'size' ? 'size' : 'binding';
+            $oldName = isset($_POST['old_name']) && is_string($_POST['old_name'])
+                ? trim(sanitize($_POST['old_name']))
+                : '';
+            if ($oldName === '') {
+                echo json_encode(['success' => false, 'message' => 'Select a ' . ($type === 'size' ? 'notebook size' : 'binding option') . ' to edit.']);
+                exit();
+            }
+
+            $existingStmt = $db->prepare("SELECT COUNT(*) FROM products WHERE LOWER(TRIM(`$column`)) = LOWER(TRIM(?))");
+            $existingStmt->execute([$oldName]);
+            $matchingCount = (int)$existingStmt->fetchColumn();
+            if ($matchingCount === 0) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'No existing product uses the selected ' . ($type === 'size' ? 'notebook size' : 'binding option') . ', so there is no stored value to rename.'
+                ]);
+                exit();
+            }
+
+            $duplicateStmt = $db->prepare("SELECT COUNT(*) FROM products WHERE LOWER(TRIM(`$column`)) = LOWER(TRIM(?)) AND LOWER(TRIM(`$column`)) != LOWER(TRIM(?))");
+            $duplicateStmt->execute([$newName, $oldName]);
+            if ((int)$duplicateStmt->fetchColumn() > 0) {
+                echo json_encode(['success' => false, 'message' => 'A different ' . ($type === 'size' ? 'notebook size' : 'binding option') . ' already uses that name.']);
+                exit();
+            }
+
+            $updateStmt = $db->prepare("UPDATE products SET `$column` = ? WHERE LOWER(TRIM(`$column`)) = LOWER(TRIM(?))");
+            $updateStmt->execute([$newName, $oldName]);
+            echo json_encode([
+                'success' => true,
+                'type' => $type,
+                'old_name' => $oldName,
+                'new_name' => $newName,
+                'updated_count' => $matchingCount,
+                'message' => ucfirst($type === 'size' ? 'notebook size' : 'binding option') . ' updated for all matching products.'
+            ]);
+        } catch (Throwable $e) {
+            error_log('Product option rename failed: ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => 'Could not update the selected option. Please try again.']);
+        }
+        exit();
+    }
+
     if ($_GET['action'] === 'quick_add_category' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Content-Type: application/json');
         $cat_name = isset($_POST['name']) ? trim(sanitize($_POST['name'])) : '';
         $cat_desc = isset($_POST['description']) ? trim(sanitize($_POST['description'])) : '';
         if (empty($cat_name)) {
             echo json_encode(['success' => false, 'message' => 'Category name cannot be empty.']);
+            exit();
+        }
+        if (strlen($cat_name) > 100) {
+            echo json_encode(['success' => false, 'message' => 'Category name must be 100 characters or fewer.']);
             exit();
         }
 
@@ -1140,12 +1263,53 @@ require_once __DIR__ . '/includes/admin_header.php';
   flex: 1 1 auto;
   overflow-y: auto !important;
   overscroll-behavior: contain;
-  padding: 20px;
+  padding: 16px !important;
   max-height: calc(100vh - 150px);
+}
+#productModal .product-modal-grid {
+  --bs-gutter-x: 0.75rem;
+  --bs-gutter-y: 0.6rem;
+}
+#productModal .product-modal-grid > [class*="col-"] {
+  min-width: 0;
+}
+#productModal .product-modal-grid .form-control:not(textarea),
+#productModal .product-modal-grid .form-select {
+  height: 32px;
+  min-height: 32px;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.8125rem;
+}
+#productModal .product-modal-grid textarea {
+  min-height: 60px;
+  padding: 0.3rem 0.45rem;
+  font-size: 0.8125rem;
+}
+#productModal .product-modal-grid .form-label {
+  margin-bottom: 0.25rem;
+}
+#productModal .product-modal-grid .input-group > .btn {
+  min-height: 32px;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.8125rem;
+}
+#productModal .product-option-group .form-select,
+#productModal .product-option-group .btn {
+  height: 32px;
+}
+#productModal .product-option-group .form-select {
+  min-width: 0;
+}
+#productModal .product-option-group .btn {
+  min-width: 32px;
+}
+#productModal .product-option-help {
+  min-height: 1.1rem;
+  margin-top: 0.25rem;
 }
 #productModal .product-variants-scroll {
   width: 100%;
-  max-height: 320px;
+  max-height: 280px;
   overflow-x: auto !important;
   overflow-y: auto !important;
   overscroll-behavior-x: contain;
@@ -1158,7 +1322,7 @@ require_once __DIR__ . '/includes/admin_header.php';
 }
 #productModal #productVariantsTable th,
 #productModal #productVariantsTable td {
-  padding: 0.25rem;
+  padding: 0.2rem;
 }
 #productModal #productVariantsTable thead th {
   white-space: normal;
@@ -1168,8 +1332,12 @@ require_once __DIR__ . '/includes/admin_header.php';
 }
 #productModal #productVariantsTable .form-control {
   min-width: 0;
-  padding: 0.25rem 0.3rem;
+  height: 28px;
+  padding: 0.2rem 0.3rem;
   font-size: 0.75rem;
+}
+#productModal #prod_manual_verification_notes {
+  max-width: 520px;
 }
 #productModal .modal-footer {
   flex-shrink: 0;
@@ -1188,6 +1356,22 @@ require_once __DIR__ . '/includes/admin_header.php';
 .prod-combobox-item:hover, .prod-combobox-item:focus {
   background-color: #f1f5f9;
   border-left-color: #C89B3C;
+}
+@media (max-width: 575.98px) {
+  #productModal .modal-dialog {
+    width: calc(100vw - 12px) !important;
+    max-width: calc(100vw - 12px) !important;
+    height: calc(100vh - 16px) !important;
+    max-height: calc(100vh - 16px) !important;
+    margin: 8px auto !important;
+  }
+  #productModal .modal-body {
+    padding: 12px !important;
+  }
+  #productModal .modal-header,
+  #productModal .modal-footer {
+    padding: 10px 12px;
+  }
 }
 </style>
 
@@ -1623,6 +1807,141 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 });
 
+let reopenProductModalAfterOptionEdit = false;
+
+function openRenameProductOption(type) {
+  const fieldConfig = {
+    category: {selectId: 'prod_category_id', label: 'Category Name', maxLength: 100},
+    size: {selectId: 'prod_size', label: 'Notebook Size', maxLength: 50},
+    binding: {selectId: 'prod_binding', label: 'Binding Option', maxLength: 50}
+  };
+  const config = fieldConfig[type];
+  const select = config && document.getElementById(config.selectId);
+  if (!config || !select || !select.value) {
+    window.alert('Select a ' + (config ? config.label.toLowerCase() : 'product option') + ' to edit.');
+    return;
+  }
+
+  const selectedOption = select.options[select.selectedIndex];
+  const modalElement = document.getElementById('renameProductOptionModal');
+  const input = document.getElementById('renameProductOptionNew');
+  const feedback = document.getElementById('renameProductOptionFeedback');
+  modalElement.dataset.optionType = type;
+  modalElement.dataset.oldValue = select.value;
+  modalElement.dataset.oldName = selectedOption.textContent.trim();
+  document.getElementById('renameProductOptionTitle').innerHTML =
+    '<i class="bi bi-pencil-square text-gold me-2"></i> Edit ' + config.label;
+  document.getElementById('renameProductOptionLabel').textContent = 'New ' + config.label + ' *';
+  document.getElementById('renameProductOptionHelp').textContent = type === 'category'
+    ? 'The category ID stays the same, so existing product relationships are preserved.'
+    : 'This updates every existing product currently using this value.';
+  input.maxLength = config.maxLength;
+  input.value = selectedOption.textContent.trim();
+  feedback.className = 'small mt-2 d-none';
+  feedback.textContent = '';
+
+  const productModalElement = document.getElementById('productModal');
+  const productModal = bootstrap.Modal.getInstance(productModalElement);
+  reopenProductModalAfterOptionEdit = productModalElement.classList.contains('show');
+  if (reopenProductModalAfterOptionEdit && productModal) {
+    productModalElement.addEventListener('hidden.bs.modal', function showOptionModal() {
+      productModalElement.removeEventListener('hidden.bs.modal', showOptionModal);
+      bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    });
+    productModal.hide();
+  } else {
+    bootstrap.Modal.getOrCreateInstance(modalElement).show();
+  }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  document.getElementById('renameProductOptionModal').addEventListener('hidden.bs.modal', function() {
+    if (reopenProductModalAfterOptionEdit) {
+      reopenProductModalAfterOptionEdit = false;
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('productModal')).show();
+    }
+  });
+});
+
+function submitRenameProductOption(event) {
+  event.preventDefault();
+  const modalElement = document.getElementById('renameProductOptionModal');
+  const type = modalElement.dataset.optionType;
+  const newName = document.getElementById('renameProductOptionNew').value.trim();
+  const feedback = document.getElementById('renameProductOptionFeedback');
+  const submitButton = document.getElementById('renameProductOptionSubmit');
+  const maxLength = type === 'category' ? 100 : 50;
+  if (!type || !newName) {
+    feedback.className = 'small mt-2 text-danger fw-semibold';
+    feedback.textContent = 'Enter a value before saving.';
+    return;
+  }
+  if (newName.length > maxLength) {
+    feedback.className = 'small mt-2 text-danger fw-semibold';
+    feedback.textContent = 'Value must be ' + maxLength + ' characters or fewer.';
+    return;
+  }
+
+  submitButton.disabled = true;
+  feedback.className = 'small mt-2 text-muted';
+  feedback.textContent = 'Saving changes...';
+  const formData = new FormData();
+  formData.append('type', type);
+  formData.append('new_name', newName);
+  if (type === 'category') {
+    formData.append('category_id', modalElement.dataset.oldValue);
+  } else {
+    formData.append('old_name', modalElement.dataset.oldValue);
+  }
+
+  fetch('products.php?action=rename_product_option', {method: 'POST', body: formData})
+    .then(function(response) {
+      return response.json().then(function(data) {
+        if (!response.ok) throw new Error(data.message || 'Could not update this option.');
+        return data;
+      });
+    })
+    .then(function(data) {
+      if (!data.success) throw new Error(data.message || 'Could not update this option.');
+
+      const fieldConfig = {
+        category: 'prod_category_id',
+        size: 'prod_size',
+        binding: 'prod_binding'
+      };
+      const select = document.getElementById(fieldConfig[type]);
+      if (type === 'category') {
+        const option = Array.from(select.options).find(function(item) {
+          return item.value === String(data.id);
+        });
+        if (option) option.textContent = data.new_name;
+        select.value = String(data.id);
+      } else {
+        const oldName = String(data.old_name || '').trim().toLowerCase();
+        Array.from(select.options).forEach(function(option) {
+          if (option.value.trim().toLowerCase() === oldName) {
+            option.value = data.new_name;
+            option.textContent = data.new_name;
+          }
+        });
+        select.value = data.new_name;
+      }
+
+      modalElement.dataset.oldValue = type === 'category' ? String(data.id) : data.new_name;
+      modalElement.dataset.oldName = data.new_name;
+      document.getElementById('renameProductOptionNew').value = data.new_name;
+      feedback.className = 'small mt-2 text-success fw-semibold';
+      feedback.textContent = data.message + ' (' + data.updated_count + ' product(s) affected.)';
+    })
+    .catch(function(error) {
+      feedback.className = 'small mt-2 text-danger fw-semibold';
+      feedback.textContent = error.message || 'Network or server error updating this option.';
+    })
+    .finally(function() {
+      submitButton.disabled = false;
+    });
+}
+
 function submitRenameBrand(event) {
   event.preventDefault();
   const currentBrand = document.getElementById('renameBrandCurrent').value;
@@ -1761,7 +2080,7 @@ function submitRenameBrand(event) {
           <input type="hidden" name="manage_variants" id="manage_variants" value="0">
 
           <!-- PRODUCT SPECIFICATIONS & FIELDS -->
-          <div class="row g-3">
+          <div class="row g-2 product-modal-grid">
             <!-- 1. Searchable Product Name Combobox -->
             <div class="col-md-6 position-relative" id="product_name_combobox_wrap">
               <div class="d-flex justify-content-between align-items-center mb-1">
@@ -1813,68 +2132,74 @@ function submitRenameBrand(event) {
             </div>
 
             <!-- 2. SKU Code -->
-            <div class="col-md-3">
+            <div class="col-md-6">
               <label class="form-label small fw-semibold">HSN-PRODUCT-CODE *</label>
               <input type="text" name="sku" id="prod_sku" class="form-control" required placeholder="RP-OCT26-001">
               <div class="form-text small text-muted">Unique inventory HSN-PRODUCT-CODE.</div>
             </div>
 
             <!-- 3. Brand Name Dropdown -->
-            <div class="col-md-3">
+            <div class="col-12 col-sm-6 col-lg-3">
               <label class="form-label small fw-semibold">Brand Name</label>
-              <div class="input-group">
+              <div class="input-group product-option-group">
                 <select name="brand_name" id="prod_brand_name" class="form-select">
                   <option value="">-- Select / Generic --</option>
                   <?php foreach ($distinct_brands as $b): ?>
                     <option value="<?php echo htmlspecialchars($b); ?>"><?php echo htmlspecialchars($b); ?></option>
                   <?php endforeach; ?>
                 </select>
-                <button type="button" class="btn btn-outline-secondary" onclick="promptAddNewBrand()" title="Add New Brand Name">
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="promptAddNewBrand()" title="Add New Brand Name" aria-label="Add new brand">
                   <i class="bi bi-plus-lg"></i>
                 </button>
-                <button type="button" class="btn btn-outline-primary" onclick="openRenameBrandModal()" title="Edit an existing brand name">
+                <button type="button" class="btn btn-sm btn-outline-primary" onclick="openRenameBrandModal()" title="Edit an existing brand name" aria-label="Edit selected brand">
                   <i class="bi bi-pencil-square"></i>
                 </button>
               </div>
-              <div class="form-text small text-muted">Select or click + to add brand.</div>
+              <div class="form-text small text-muted product-option-help">Select or add a brand.</div>
             </div>
 
             <!-- 4. Category Dropdown -->
-            <div class="col-md-4">
+            <div class="col-12 col-sm-6 col-lg-3">
               <label class="form-label small fw-semibold">Category *</label>
-              <div class="input-group">
+              <div class="input-group product-option-group">
                 <select name="category_id" id="prod_category_id" class="form-select" required>
                   <?php foreach ($categories as $c): ?>
                     <option value="<?php echo $c['id']; ?>"><?php echo htmlspecialchars($c['name']); ?></option>
                   <?php endforeach; ?>
                 </select>
-                <button type="button" class="btn btn-outline-secondary" onclick="openAddCategoryModal()" title="Add New Category">
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="openAddCategoryModal()" title="Add New Category" aria-label="Add new category">
                   <i class="bi bi-plus-lg"></i>
                 </button>
+                <button type="button" class="btn btn-sm btn-outline-primary" onclick="openRenameProductOption('category')" title="Edit selected category" aria-label="Edit selected category">
+                  <i class="bi bi-pencil-square"></i>
+                </button>
               </div>
-              <div class="form-text small text-muted">Select or click + to add category.</div>
+              <div class="form-text small text-muted product-option-help">Select, add or edit a category.</div>
             </div>
 
             <!-- 5. Notebook Size Dropdown -->
-            <div class="col-md-3">
+            <div class="col-12 col-sm-6 col-lg-3">
               <label class="form-label small fw-semibold">Notebook Size *</label>
-              <div class="input-group">
+              <div class="input-group product-option-group">
                 <select name="size" id="prod_size" class="form-select" required>
                   <?php foreach ($all_sizes as $s): ?>
                     <option value="<?php echo htmlspecialchars($s); ?>" <?php echo ($s === 'A4 Size') ? 'selected' : ''; ?>><?php echo htmlspecialchars($s); ?></option>
                   <?php endforeach; ?>
                 </select>
-                <button type="button" class="btn btn-outline-secondary" onclick="promptAddNewSize()" title="Add New Notebook Size">
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="promptAddNewSize()" title="Add New Notebook Size" aria-label="Add new notebook size">
                   <i class="bi bi-plus-lg"></i>
                 </button>
+                <button type="button" class="btn btn-sm btn-outline-primary" onclick="openRenameProductOption('size')" title="Edit selected notebook size" aria-label="Edit selected notebook size">
+                  <i class="bi bi-pencil-square"></i>
+                </button>
               </div>
-              <div class="form-text small text-muted">Select size or click + to add.</div>
+              <div class="form-text small text-muted product-option-help">Select, add or edit a notebook size.</div>
             </div>
 
             <!-- 6. Binding Dropdown (Soft Binding & Hard Binding) -->
-            <div class="col-md-5">
+            <div class="col-12 col-sm-6 col-lg-3">
               <label class="form-label small fw-semibold">Binding Option *</label>
-              <div class="input-group">
+              <div class="input-group product-option-group">
                 <select name="binding" id="prod_binding" class="form-select" required>
                   <option value="Soft Binding">Soft Binding</option>
                   <option value="Hard Binding">Hard Binding</option>
@@ -1882,11 +2207,14 @@ function submitRenameBrand(event) {
                     <option value="<?php echo htmlspecialchars($bnd); ?>"><?php echo htmlspecialchars($bnd); ?></option>
                   <?php endforeach; ?>
                 </select>
-                <button type="button" class="btn btn-outline-secondary" onclick="promptAddNewBinding()" title="Add New Binding Option">
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="promptAddNewBinding()" title="Add New Binding Option" aria-label="Add new binding option">
                   <i class="bi bi-plus-lg"></i>
                 </button>
+                <button type="button" class="btn btn-sm btn-outline-primary" onclick="openRenameProductOption('binding')" title="Edit selected binding option" aria-label="Edit selected binding option">
+                  <i class="bi bi-pencil-square"></i>
+                </button>
               </div>
-              <div class="form-text small text-muted">Soft Binding or Hard Binding.</div>
+              <div class="form-text small text-muted product-option-help">Select, add or edit a binding option.</div>
             </div>
 
             <div class="col-12" id="productVariantManager">
@@ -1952,26 +2280,26 @@ function submitRenameBrand(event) {
 
             <!-- Hidden std_qty preserves backend calculations without showing duplicate field in UI -->
             <input type="hidden" name="std_qty" id="prod_std_qty" value="">
-            <div class="col-md-4">
+            <div class="col-12 col-sm-6 col-lg-3">
               <label class="form-label small fw-semibold"> Stock In Hand (Total Pcs) *</label>
               <input type="number" name="stock" id="prod_stock" class="form-control" required value="50" min="0">
               <div class="form-text small text-muted" id="prod_stock_help">Product stock is calculated from its variety inventory.</div>
             </div>
-            <div class="col-md-4">
+            <div class="col-12 col-sm-6 col-lg-3">
               <label class="form-label small fw-semibold">Available Bundles *</label>
               <input type="number" name="bundle_stock" id="prod_bundle_stock" class="form-control" required value="0" min="0" readonly>
               <div class="form-text" id="prod_loose_stock_help">0 loose pieces remaining</div>
             </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-semibold">Page Count *</label>
+            <div class="col-12 col-sm-6 col-lg-3">
+              <label class="form-label small fw-semibold" id="prod_pages_label">Page Count *</label>
               <input type="number" name="pages" id="prod_pages" class="form-control" required value="192">
             </div>
 
-            <div class="col-md-3">
+            <div class="col-12 col-sm-6 col-lg-3">
               <label class="form-label small fw-semibold">GSM * (e.g. 58, 70 GSM)</label>
               <input type="number" name="gsm" id="prod_gsm" class="form-control" required value="70">
             </div>
-            <div class="col-md-4">
+            <div class="col-12 col-sm-6 col-lg-4">
               <label class="form-label small fw-semibold">Paper Type</label>
               <input type="text" name="paper_type" id="prod_paper_type" class="form-control" list="paper_type_datalist" value="Smooth Bright Paper" placeholder="Select or type paper grade">
               <datalist id="paper_type_datalist">
@@ -1980,7 +2308,7 @@ function submitRenameBrand(event) {
                 <?php endforeach; ?>
               </datalist>
             </div>
-            <div class="col-md-5">
+            <div class="col-12 col-sm-6 col-lg-4">
               <label class="form-label small fw-semibold">Cover Type</label>
               <input type="text" name="cover_type" id="prod_cover_type" class="form-control" list="cover_type_datalist" value="Gloss Laminated" placeholder="Select or type cover finish">
               <datalist id="cover_type_datalist">
@@ -1997,11 +2325,11 @@ function submitRenameBrand(event) {
                   <i class="bi bi-magic text-gold me-1"></i> AI Generate Description
                 </button>
               </div>
-              <textarea name="description" id="prod_description" rows="3" class="form-control" required placeholder="Enter description or click AI Generate Description..."></textarea>
+              <textarea name="description" id="prod_description" rows="2" class="form-control" required placeholder="Enter description or click AI Generate Description..."></textarea>
               <div id="ai_desc_notice" class="form-text text-success d-none fw-semibold"><i class="bi bi-check-circle-fill me-1"></i> Description generated by AI! You can review and edit it before saving.</div>
             </div>
 
-            <div class="col-md-6">
+            <div class="col-12 col-md-4">
               <label class="form-label small fw-semibold">Main Image (JPG, PNG, WEBP)</label>
               <input type="file" name="image" class="form-control">
               <div id="prod_image_preview_box" class="mt-1 small text-muted d-none">
@@ -2009,7 +2337,7 @@ function submitRenameBrand(event) {
               </div>
             </div>
 
-            <div class="col-md-6">
+            <div class="col-12 col-md-8">
               <div class="pt-2">
                 <div class="form-check form-check-inline">
                   <input class="form-check-input" type="checkbox" name="featured" id="prod_featured" value="1">
@@ -2100,6 +2428,34 @@ function submitRenameBrand(event) {
   </div>
 </div>
 
+<!-- Rename a selected category, notebook size, or binding option -->
+<div class="modal fade" id="renameProductOptionModal" tabindex="-1" aria-labelledby="renameProductOptionTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg rounded-3">
+      <div class="modal-header text-white" style="background-color: #17243A;">
+        <h5 class="modal-title fw-bold fs-6" id="renameProductOptionTitle">
+          <i class="bi bi-pencil-square text-gold me-2"></i> Edit Product Option
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="renameProductOptionForm" onsubmit="submitRenameProductOption(event)">
+        <div class="modal-body">
+          <label for="renameProductOptionNew" class="form-label small fw-semibold" id="renameProductOptionLabel">New value *</label>
+          <input type="text" id="renameProductOptionNew" class="form-control" maxlength="100" required>
+          <div class="form-text" id="renameProductOptionHelp"></div>
+          <div id="renameProductOptionFeedback" class="small mt-2 d-none" role="status"></div>
+        </div>
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm fw-semibold" id="renameProductOptionSubmit">
+            <i class="bi bi-check-circle me-1"></i> Save Changes
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <!-- Quick Add Category Modal (Safe, Intentional Workflow) -->
 <div class="modal fade" id="quickCategoryModal" tabindex="-1" aria-labelledby="quickCategoryModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
@@ -2114,7 +2470,7 @@ function submitRenameBrand(event) {
         <div class="modal-body p-4">
           <div class="mb-3">
             <label class="form-label small fw-bold">Category Name *</label>
-            <input type="text" class="form-control" id="quick_cat_name" required>
+            <input type="text" class="form-control" id="quick_cat_name" maxlength="100" required>
             <div class="form-text small text-muted">Checked for uniqueness. Avoids duplicate categories.</div>
           </div>
           <div class="mb-2">
@@ -2228,6 +2584,66 @@ function checkProductVariantEmptyNotice() {
   }
 }
 
+function parseEnglishNumberWords(value) {
+  const text = String(value).trim().toLowerCase().replace(/-/g, ' ');
+  if (!text || text.length > 160) return null;
+
+  const smallNumbers = {
+    zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7,
+    eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+    fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19
+  };
+  const tens = {
+    twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60,
+    seventy: 70, eighty: 80, ninety: 90
+  };
+  const scales = {
+    thousand: 1000, lakh: 100000, lakhs: 100000, lac: 100000, lacs: 100000,
+    million: 1000000, crore: 10000000, crores: 10000000, billion: 1000000000
+  };
+
+  let total = 0;
+  let group = 0;
+  let hasGroupValue = false;
+  let lastScale = Number.MAX_SAFE_INTEGER;
+
+  for (const token of text.split(/\s+/).filter(Boolean)) {
+    if (token === 'and') continue;
+    if (Object.prototype.hasOwnProperty.call(smallNumbers, token)) {
+      group += smallNumbers[token];
+      hasGroupValue = true;
+    } else if (Object.prototype.hasOwnProperty.call(tens, token)) {
+      group += tens[token];
+      hasGroupValue = true;
+    } else if (token === 'hundred') {
+      if (!hasGroupValue || group < 1 || group > 9) return null;
+      group *= 100;
+    } else if (Object.prototype.hasOwnProperty.call(scales, token)) {
+      const scale = scales[token];
+      if (!hasGroupValue || group < 1 || scale >= lastScale) return null;
+      total += group * scale;
+      if (!Number.isSafeInteger(total)) return null;
+      group = 0;
+      hasGroupValue = false;
+      lastScale = scale;
+    } else {
+      return null;
+    }
+  }
+
+  const number = total + group;
+  return Number.isSafeInteger(number) && (hasGroupValue || total > 0) ? number : null;
+}
+
+function parseConversionQuantity(value, stockUnit) {
+  const text = String(value).trim();
+  const digitQuantity = /^\d+(?:\.\d{1,3})?$/.test(text) ? Number(text) : null;
+  const quantity = digitQuantity === null ? parseEnglishNumberWords(text) : digitQuantity;
+  if (quantity === null || !Number.isFinite(quantity) || quantity <= 0) return null;
+  if (stockUnit !== 'Kgs' && !Number.isInteger(quantity)) return null;
+  return quantity;
+}
+
 function renderProductVariants(variants) {
   const manager = document.getElementById('productVariantManager');
   const rows = document.getElementById('productVariantRows');
@@ -2241,6 +2657,7 @@ function renderProductVariants(variants) {
   list.forEach(function(variant) {
     appendProductVariantRow(variant);
   });
+  updateVariantUnitHeadings();
   checkProductVariantEmptyNotice();
   updateManageVariantsFlag();
   syncProductTotalStockFromVariants();
@@ -2271,10 +2688,11 @@ function syncProductTotalStockFromVariants() {
     let firstBundleQty = 0;
 
     activeRows.forEach(function(rowEl, idx) {
-      const bQty = Math.max(0.001, parseFloat(rowEl.querySelector('.js-variant-bundle-qty')?.value) || 0.001);
+      const unit = rowEl.querySelector('.js-variant-stock-unit')?.value || 'Bundle';
+      const parsedQty = parseConversionQuantity(rowEl.querySelector('.js-variant-bundle-qty')?.value || '', unit);
+      const bQty = parsedQty === null ? 0 : parsedQty;
       const bStock = Math.max(0, parseFloat(rowEl.querySelector('.js-variant-bundle-stock')?.value) || 0);
       const lStock = Math.max(0, parseFloat(rowEl.querySelector('.js-variant-loose-stock')?.value) || 0);
-      const unit = rowEl.querySelector('.js-variant-stock-unit')?.value || 'Bundle';
       const totPcs = calculateVariantStockTotal(unit, bQty, bStock, lStock);
       if (unit === 'Bundle') sumBundles += bStock;
       sumTotalPieces += totPcs;
@@ -2339,7 +2757,7 @@ function appendProductVariantRow(variant) {
       </select>
     </td>
     <td class="text-center">
-      <input type="number" name="variants[${index}][conversion_quantity]" class="form-control form-control-sm text-center fw-bold js-variant-bundle-qty" min="0.001" step="0.001" required value="${bundleQty}" title="Conversion quantity">
+      <input type="text" inputmode="decimal" name="variants[${index}][conversion_quantity]" class="form-control form-control-sm text-center fw-bold js-variant-bundle-qty" required value="${bundleQty}" title="Enter digits (200) or English number words (two hundred)">
       <input type="hidden" name="variants[${index}][bundle_qty]" class="js-variant-legacy-bundle-qty" value="${Math.max(1, Math.round(bundleQty))}">
       <span class="small text-muted js-variant-row-conversion-label d-none"></span>
     </td>
@@ -2385,17 +2803,23 @@ function appendProductVariantRow(variant) {
     </td>`;
 
   const recalcRowStock = function() {
-    const bQty = Math.max(0.001, parseFloat(tr.querySelector('.js-variant-bundle-qty').value) || 0.001);
+    const conversionQtyEl = tr.querySelector('.js-variant-bundle-qty');
     const stockUnitEl = tr.querySelector('.js-variant-stock-unit');
     const unitStockEl = tr.querySelector('.js-variant-bundle-stock');
     const looseStockEl = tr.querySelector('.js-variant-loose-stock');
     const stockUnit = stockUnitEl.value;
-    const conversionQtyEl = tr.querySelector('.js-variant-bundle-qty');
+    const conversionQtyText = conversionQtyEl.value.trim();
+    const conversionQty = parseConversionQuantity(conversionQtyText, stockUnit);
+    const validConversionQty = conversionQty !== null;
+    conversionQtyEl.setCustomValidity(validConversionQty
+      ? ''
+      : (stockUnit === 'Kgs'
+        ? 'Enter a positive quantity with up to 3 decimal places, or a whole number in English words.'
+        : 'Enter a positive whole number, such as 200 or two hundred.'));
+    const bQty = validConversionQty ? conversionQty : 0;
     const unitStock = Math.max(0, parseFloat(unitStockEl.value) || 0);
     const looseStock = Math.max(0, parseFloat(looseStockEl.value) || 0);
     const total = calculateVariantStockTotal(stockUnit, bQty, unitStock, looseStock);
-    conversionQtyEl.min = stockUnit === 'Kgs' ? '0.001' : '1';
-    conversionQtyEl.step = stockUnit === 'Kgs' ? '0.001' : '1';
     unitStockEl.step = stockUnit === 'Kgs' ? '0.001' : '1';
     looseStockEl.step = '1';
     looseStockEl.disabled = stockUnit === 'Nos' || stockUnit === 'Kgs';
@@ -2405,14 +2829,18 @@ function appendProductVariantRow(variant) {
     unitStockEl.setAttribute('aria-label', stockUnit + ' Stock');
     looseStockEl.title = (stockUnit === 'Reams' ? 'Loose Sheets' : 'Loose pieces') + ' in stock';
     tr.querySelector('.js-variant-total-stock').title = 'Total ' + (stockUnit === 'Nos' ? 'Nos' : (stockUnit === 'Kgs' ? 'Kgs' : (stockUnit === 'Reams' ? 'Sheets' : 'Pcs')));
-    updateVariantUnitHeadings();
+    updateVariantUnitHeadings(false);
     syncProductTotalStockFromVariants();
   };
 
   tr.querySelector('.js-variant-bundle-qty').addEventListener('input', recalcRowStock);
   tr.querySelector('.js-variant-bundle-stock').addEventListener('input', recalcRowStock);
   tr.querySelector('.js-variant-loose-stock').addEventListener('input', recalcRowStock);
-  tr.querySelector('.js-variant-stock-unit').addEventListener('change', recalcRowStock);
+  const stockUnitSelect = tr.querySelector('.js-variant-stock-unit');
+  stockUnitSelect.addEventListener('change', function() {
+    recalcRowStock();
+    updateProductPageCountLabel(stockUnitSelect.value);
+  });
 
   const mrpInput = tr.querySelector('input[name$="[mrp]"]');
   const salePriceInput = tr.querySelector('.js-variant-sale-price');
@@ -2484,6 +2912,7 @@ function appendProductVariantRow(variant) {
   tbody.appendChild(tr);
   updateManageVariantsFlag();
   recalcRowStock();
+  updateVariantUnitHeadings();
 }
 
 function getVariantUnitColumnLabels(stockUnit) {
@@ -2497,13 +2926,27 @@ function getVariantUnitColumnLabels(stockUnit) {
   return labels[stockUnit] || labels.Bundle;
 }
 
-function updateVariantUnitHeadings() {
+function updateProductPageCountLabel(stockUnit) {
+  const pageCountLabel = document.getElementById('prod_pages_label');
+  if (!pageCountLabel) return;
+
+  const labelsByUnit = {
+    Packs: 'Pack Count',
+    Nos: getVariantUnitColumnLabels('Nos').conversion,
+    Kgs: getVariantUnitColumnLabels('Kgs').conversion,
+    Reams: getVariantUnitColumnLabels('Reams').conversion
+  };
+  pageCountLabel.textContent = (labelsByUnit[stockUnit] || 'Page Count') + ' *';
+}
+
+function updateVariantUnitHeadings(updatePageCountLabel = true) {
   const tbody = document.getElementById('productVariantRows');
   if (!tbody) return;
 
   const rows = Array.from(tbody.querySelectorAll('.js-product-variant-row:not(.d-none)'));
   const units = rows.map(row => row.querySelector('.js-variant-stock-unit')?.value || 'Bundle');
   const mixedUnits = new Set(units).size > 1;
+  if (updatePageCountLabel) updateProductPageCountLabel(units[0] || 'Bundle');
   const labels = mixedUnits
     ? {conversion: 'Conversion Qty', unitStock: 'Unit Stock', loose: 'Loose Stock', total: 'Total Stock'}
     : getVariantUnitColumnLabels(units[0] || 'Bundle');
@@ -2907,6 +3350,10 @@ function promptAddNewBrand() {
     alert('Brand name cannot be empty.');
     return;
   }
+  if (brandName.length > 100) {
+    alert('Brand name must be 100 characters or fewer.');
+    return;
+  }
 
   // Check duplicate case-insensitively
   for (let i = 0; i < brandSelect.options.length; i++) {
@@ -2935,6 +3382,10 @@ function promptAddNewSize() {
     alert('Notebook size cannot be empty.');
     return;
   }
+  if (sizeName.length > 50) {
+    alert('Notebook size must be 50 characters or fewer.');
+    return;
+  }
 
   // Check duplicate case-insensitively
   for (let i = 0; i < sizeSelect.options.length; i++) {
@@ -2960,6 +3411,10 @@ function promptAddNewBinding() {
   const bindingName = input.trim();
   if (!bindingName) {
     alert('Binding option cannot be empty.');
+    return;
+  }
+  if (bindingName.length > 50) {
+    alert('Binding option must be 50 characters or fewer.');
     return;
   }
 

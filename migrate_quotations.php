@@ -84,4 +84,16 @@ CREATE TABLE IF NOT EXISTS `quotation_items` (
 $db->exec($sql_quotation_items);
 echo "[OK] 'quotation_items' table verified/created successfully.\n";
 
+// Store the percentage alongside the calculated amount in the legacy discount column.
+$column = $db->query("SHOW COLUMNS FROM `quotation_items` LIKE 'discount_percent'")->fetch();
+if (!$column) {
+    $db->exec("ALTER TABLE `quotation_items` ADD COLUMN `discount_percent` decimal(12,8) NOT NULL DEFAULT 0.00000000 AFTER `discount`");
+    echo "[OK] 'discount_percent' column added to 'quotation_items'.\n";
+} elseif (strtolower($column['Type']) !== 'decimal(12,8)') {
+    $db->exec("ALTER TABLE `quotation_items` MODIFY COLUMN `discount_percent` decimal(12,8) NOT NULL DEFAULT 0.00000000");
+    echo "[OK] 'quotation_items.discount_percent' precision updated.\n";
+} else {
+    echo "[OK] 'discount_percent' column already exists in 'quotation_items'.\n";
+}
+
 echo "Migration finished successfully!\n";

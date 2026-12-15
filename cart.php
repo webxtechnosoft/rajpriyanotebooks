@@ -4,6 +4,7 @@ require_once __DIR__ . '/includes/functions.php';
 $items = get_items_with_category_gst_treatment(get_cart_contents());
 $totals = calculate_cart_totals($items);
 $displayTotals = get_gst_display_summary($totals);
+$cartGrandTotal = (float)$totals['subtotal'];
 
 // Pre-calculate wholesale piece count and bundle/piece breakdown for Cart Summary
 $cart_total_pcs = 0;
@@ -581,11 +582,6 @@ require_once __DIR__ . '/includes/header.php';
             <span class="fw-bold text-navy js-summary-subtotal"><?php echo format_price($displayTotals['taxable_amount']); ?></span>
           </div>
 
-          <div class="d-flex justify-content-between mb-2 text-success js-summary-discount-row" style="<?php echo ($totals['discount'] > 0) ? '' : 'display: none;'; ?>">
-            <span><i class="bi bi-tag-fill me-1"></i>Coupon Discount</span>
-            <span class="fw-bold js-summary-discount">-<?php echo format_price($totals['discount']); ?></span>
-          </div>
-
           <!-- Dynamic GST Breakdown Container -->
           <div class="js-summary-gst-container" style="<?php echo $displayTotals['has_taxable_items'] ? '' : 'display: none;'; ?>">
             <?php if (!empty($displayTotals['has_multiple_rates'])): ?>
@@ -626,19 +622,16 @@ require_once __DIR__ . '/includes/header.php';
           <div class="d-flex justify-content-between mb-3">
             <span class="text-secondary">Delivery</span>
             <span class="fw-semibold text-navy js-summary-delivery">
-              <?php echo ($totals['delivery_fee'] == 0) ? '<span class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-0.5">FREE</span>' : format_price($totals['delivery_fee']); ?>
+              <span class="badge bg-warning-subtle text-navy border border-warning-subtle fw-bold px-2 py-0.5">TO PAY</span>
+              <span class="d-block small text-muted mt-1 text-end">Payable separately</span>
             </span>
-          </div>
-
-          <div class="alert alert-warning py-2 px-3 small mb-3 border border-warning-subtle rounded-3 js-summary-free-shipping-alert" style="<?php echo ($totals['subtotal'] < get_setting('free_shipping_threshold', 499) && $totals['subtotal'] > 0) ? '' : 'display: none;'; ?>">
-            <i class="bi bi-truck text-gold me-1.5"></i> Add <strong class="js-free-shipping-remaining"><?php echo format_price(max(0, get_setting('free_shipping_threshold', 499) - $totals['subtotal'])); ?></strong> more for <strong>FREE Shipping!</strong>
           </div>
 
           <hr class="my-3">
 
           <div class="d-flex justify-content-between align-items-baseline mb-3">
             <span class="fw-bold text-navy fs-5">Grand Total</span>
-            <span class="fw-extrabold text-gold fs-4 js-summary-grand-total"><?php echo format_price($totals['grand_total']); ?></span>
+            <span class="fw-extrabold text-gold fs-4 js-summary-grand-total"><?php echo format_price($cartGrandTotal); ?></span>
           </div>
 
           <div class="small text-muted py-1.5 px-2 bg-light rounded text-center mb-3 border border-light-subtle" style="font-size: 0.75rem;">
@@ -847,27 +840,14 @@ function removeCartItemImmediately(event, btn, itemId) {
       // 6. Update Delivery Fee
       const sumDelivery = document.querySelector('.js-summary-delivery');
       if (sumDelivery) {
-        sumDelivery.innerHTML = (data.delivery_fee_formatted === 'FREE') 
-          ? '<span class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-0.5">FREE</span>' 
-          : data.delivery_fee_formatted;
+        sumDelivery.innerHTML = '<span class="badge bg-warning-subtle text-navy border border-warning-subtle fw-bold px-2 py-0.5">TO PAY</span>'
+          + '<span class="d-block small text-muted mt-1 text-end">Payable separately</span>';
       }
 
-      // 7. Update Free Shipping Alert
-      const freeShipAlert = document.querySelector('.js-summary-free-shipping-alert');
-      if (freeShipAlert) {
-        if (data.free_shipping_remaining > 0 && data.subtotal > 0) {
-          freeShipAlert.style.display = '';
-          const remain = freeShipAlert.querySelector('.js-free-shipping-remaining');
-          if (remain) remain.textContent = data.free_shipping_remaining_formatted;
-        } else {
-          freeShipAlert.style.display = 'none';
-        }
-      }
-
-      // 8. Update Grand Total
+      // 7. Update Grand Total without adding delivery or coupon discount
       const sumGrand = document.querySelector('.js-summary-grand-total');
       if (sumGrand) {
-        sumGrand.textContent = data.grand_total_formatted;
+        sumGrand.textContent = data.subtotal_formatted;
       }
     }
   })

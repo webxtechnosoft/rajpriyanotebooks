@@ -334,7 +334,7 @@ if ($action === 'remove') {
             'discount' => $totals['discount'],
             'discount_formatted' => format_price($totals['discount']),
             'delivery_fee' => $totals['delivery_fee'],
-            'delivery_fee_formatted' => ($totals['delivery_fee'] == 0) ? 'FREE' : format_price($totals['delivery_fee']),
+            'delivery_fee_formatted' => ($totals['delivery_fee'] == 0) ? 'TO PAY' : format_price($totals['delivery_fee']),
             'grand_total' => $totals['grand_total'],
             'grand_total_formatted' => format_price($totals['grand_total']),
             'free_shipping_threshold' => (float)get_setting('free_shipping_threshold', 499),

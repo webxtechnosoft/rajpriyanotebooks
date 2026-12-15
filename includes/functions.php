@@ -443,6 +443,77 @@ if (!function_exists('normalize_stock_unit')) {
     }
 }
 
+if (!function_exists('parse_english_number_words')) {
+    function parse_english_number_words($value) {
+        $text = strtolower(trim(str_replace('-', ' ', (string)$value)));
+        if ($text === '' || strlen($text) > 160) {
+            return null;
+        }
+
+        $smallNumbers = [
+            'zero' => 0, 'one' => 1, 'two' => 2, 'three' => 3, 'four' => 4,
+            'five' => 5, 'six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9,
+            'ten' => 10, 'eleven' => 11, 'twelve' => 12, 'thirteen' => 13,
+            'fourteen' => 14, 'fifteen' => 15, 'sixteen' => 16, 'seventeen' => 17,
+            'eighteen' => 18, 'nineteen' => 19
+        ];
+        $tens = [
+            'twenty' => 20, 'thirty' => 30, 'forty' => 40, 'fifty' => 50,
+            'sixty' => 60, 'seventy' => 70, 'eighty' => 80, 'ninety' => 90
+        ];
+        $scales = [
+            'thousand' => 1000, 'lakh' => 100000, 'lakhs' => 100000,
+            'lac' => 100000, 'lacs' => 100000, 'million' => 1000000,
+            'crore' => 10000000, 'crores' => 10000000, 'billion' => 1000000000
+        ];
+
+        $tokens = preg_split('/\s+/', $text);
+        $total = 0;
+        $group = 0;
+        $hasGroupValue = false;
+        $lastScale = PHP_INT_MAX;
+
+        foreach ($tokens as $token) {
+            if ($token === 'and') {
+                continue;
+            }
+            if (isset($smallNumbers[$token])) {
+                $group += $smallNumbers[$token];
+                $hasGroupValue = true;
+                continue;
+            }
+            if (isset($tens[$token])) {
+                $group += $tens[$token];
+                $hasGroupValue = true;
+                continue;
+            }
+            if ($token === 'hundred') {
+                if (!$hasGroupValue || $group < 1 || $group > 9) {
+                    return null;
+                }
+                $group *= 100;
+                continue;
+            }
+            if (isset($scales[$token])) {
+                $scale = $scales[$token];
+                if (!$hasGroupValue || $group < 1 || $scale >= $lastScale
+                    || $group > intdiv(PHP_INT_MAX - $total, $scale)) {
+                    return null;
+                }
+                $total += $group * $scale;
+                $group = 0;
+                $hasGroupValue = false;
+                $lastScale = $scale;
+                continue;
+            }
+            return null;
+        }
+
+        $number = $total + $group;
+        return $hasGroupValue || $total > 0 ? $number : null;
+    }
+}
+
 if (!function_exists('get_stock_unit_labels')) {
     function get_stock_unit_labels($stock_unit) {
         $labels = [
@@ -726,6 +797,13 @@ function save_product_variant_records($db, $product_id, $sku, $pages, $std_qty, 
             $conversionRaw = (string)($id > 0
                 ? ($existingById[$id]['conversion_quantity'] ?? $existingById[$id]['bundle_qty'] ?? 1)
                 : $defaultBundleQty);
+        }
+        if (!is_numeric($conversionRaw)) {
+            $wordQuantity = parse_english_number_words($conversionRaw);
+            if ($wordQuantity === null) {
+                throw new InvalidArgumentException('Enter the conversion quantity as digits or valid English number words, such as "200" or "two hundred".');
+            }
+            $conversionRaw = (string)$wordQuantity;
         }
         if (!is_numeric($conversionRaw) || !is_finite((float)$conversionRaw) || (float)$conversionRaw <= 0) {
             throw new InvalidArgumentException('Each variety needs a positive conversion quantity.');
@@ -4889,6 +4967,8 @@ if (!function_exists('calculate_quotation_totals')) {
         $delivery_fee = max(0.0, (float)$delivery_fee);
         
         $raw_subtotal = 0.0;
+        $item_discounts_total = 0.0;
+        $total_exempted = 0.0;
         $total_taxable = 0.0;
         $total_gst = 0.0;
         $total_cgst = 0.0;
@@ -4900,18 +4980,39 @@ if (!function_exists('calculate_quotation_totals')) {
         foreach ($items as $item) {
             $unit_price = max(0.0, (float)($item['unit_price'] ?? ($item['price'] ?? 0.0)));
             $qty = max(1, (int)($item['quantity'] ?? 1));
-            $line_disc = max(0.0, (float)($item['discount'] ?? 0.0));
-            $line_subtotal = round(($unit_price * $qty) - $line_disc, 2);
+            $base_amount = round($unit_price * $qty, 2);
+            $discount_percent = isset($item['discount_percent']) && is_numeric($item['discount_percent'])
+                ? (float)$item['discount_percent']
+                : 0.0;
+            if (!is_finite($discount_percent) || $discount_percent < 0 || $discount_percent > 100) {
+                throw new InvalidArgumentException('Quotation item discount percentage must be between 0 and 100.');
+            }
+            $line_disc = $discount_percent > 0
+                ? round($base_amount * $discount_percent / 100, 2)
+                : max(0.0, (float)($item['discount'] ?? 0.0));
+            $line_disc = min($base_amount, $line_disc);
+            $line_subtotal = round($base_amount - $line_disc, 2);
             $line_subtotal = max(0.0, $line_subtotal);
             $raw_subtotal += $line_subtotal;
+            $item_discounts_total += $line_disc;
         }
 
         // 2. Prorate overall discount across lines if applicable
         foreach ($items as $item) {
             $unit_price = max(0.0, (float)($item['unit_price'] ?? ($item['price'] ?? 0.0)));
             $qty = max(1, (int)($item['quantity'] ?? 1));
-            $line_disc = max(0.0, (float)($item['discount'] ?? 0.0));
-            $line_subtotal = round(($unit_price * $qty) - $line_disc, 2);
+            $base_amount = round($unit_price * $qty, 2);
+            $discount_percent = isset($item['discount_percent']) && is_numeric($item['discount_percent'])
+                ? (float)$item['discount_percent']
+                : 0.0;
+            if (!is_finite($discount_percent) || $discount_percent < 0 || $discount_percent > 100) {
+                throw new InvalidArgumentException('Quotation item discount percentage must be between 0 and 100.');
+            }
+            $line_disc = $discount_percent > 0
+                ? round($base_amount * $discount_percent / 100, 2)
+                : max(0.0, (float)($item['discount'] ?? 0.0));
+            $line_disc = min($base_amount, $line_disc);
+            $line_subtotal = round($base_amount - $line_disc, 2);
             $line_subtotal = max(0.0, $line_subtotal);
 
             if ($discount > 0 && $raw_subtotal > 0) {
@@ -4926,40 +5027,48 @@ if (!function_exists('calculate_quotation_totals')) {
                 $rate = (float)$item['gst_rate'];
             }
 
-            $line_taxable = $rate > 0
-                ? round($line_gross / (1 + ($rate / 100)), 2)
-                : $line_gross;
-            $line_gst  = round($line_gross - $line_taxable, 2);
-            $line_cgst = round($line_gst / 2, 2);
-            $line_sgst = round($line_gst - $line_cgst, 2);
-
-            $rate_key = number_format($rate, 2, '.', '');
-            if (!isset($rates_breakdown[$rate_key])) {
-                $rates_breakdown[$rate_key] = [
-                    'rate' => $rate,
-                    'rate_label' => ((float)$rate == (int)$rate ? (int)$rate : $rate) . '% GST',
-                    'cgst_rate' => $rate / 2,
-                    'sgst_rate' => $rate / 2,
-                    'taxable_amount' => 0.0,
-                    'gst_amount' => 0.0,
-                    'cgst_amount' => 0.0,
-                    'sgst_amount' => 0.0,
-                ];
+            $is_exempted = strcasecmp(trim((string)($item['category_gst_treatment'] ?? 'Taxable')), 'Exempted') === 0;
+            $line_taxable = $is_exempted
+                ? 0.0
+                : ($rate > 0 ? round($line_gross / (1 + ($rate / 100)), 2) : $line_gross);
+            $line_gst  = $is_exempted ? 0.0 : round($line_gross - $line_taxable, 2);
+            $line_cgst = $is_exempted ? 0.0 : round($line_gst / 2, 2);
+            $line_sgst = $is_exempted ? 0.0 : round($line_gst - $line_cgst, 2);
+            if ($is_exempted) {
+                $total_exempted += $line_gross;
             }
 
-            $rates_breakdown[$rate_key]['taxable_amount'] = round($rates_breakdown[$rate_key]['taxable_amount'] + $line_taxable, 2);
-            $rates_breakdown[$rate_key]['gst_amount']     = round($rates_breakdown[$rate_key]['gst_amount'] + $line_gst, 2);
-            $rates_breakdown[$rate_key]['cgst_amount']    = round($rates_breakdown[$rate_key]['cgst_amount'] + $line_cgst, 2);
-            $rates_breakdown[$rate_key]['sgst_amount']    = round($rates_breakdown[$rate_key]['sgst_amount'] + $line_sgst, 2);
+            if (!$is_exempted) {
+                $rate_key = number_format($rate, 2, '.', '');
+                if (!isset($rates_breakdown[$rate_key])) {
+                    $rates_breakdown[$rate_key] = [
+                        'rate' => $rate,
+                        'rate_label' => ((float)$rate == (int)$rate ? (int)$rate : $rate) . '% GST',
+                        'cgst_rate' => $rate / 2,
+                        'sgst_rate' => $rate / 2,
+                        'taxable_amount' => 0.0,
+                        'gst_amount' => 0.0,
+                        'cgst_amount' => 0.0,
+                        'sgst_amount' => 0.0,
+                    ];
+                }
 
-            $total_taxable += $line_taxable;
-            $total_gst     += $line_gst;
-            $total_cgst    += $line_cgst;
-            $total_sgst    += $line_sgst;
+                $rates_breakdown[$rate_key]['taxable_amount'] = round($rates_breakdown[$rate_key]['taxable_amount'] + $line_taxable, 2);
+                $rates_breakdown[$rate_key]['gst_amount']     = round($rates_breakdown[$rate_key]['gst_amount'] + $line_gst, 2);
+                $rates_breakdown[$rate_key]['cgst_amount']    = round($rates_breakdown[$rate_key]['cgst_amount'] + $line_cgst, 2);
+                $rates_breakdown[$rate_key]['sgst_amount']    = round($rates_breakdown[$rate_key]['sgst_amount'] + $line_sgst, 2);
+
+                $total_taxable += $line_taxable;
+                $total_gst     += $line_gst;
+                $total_cgst    += $line_cgst;
+                $total_sgst    += $line_sgst;
+            }
 
             $item_copy = $item;
             $item_copy['total_price']    = $line_subtotal;
+            $item_copy['discount']       = $line_disc;
             $item_copy['taxable_amount'] = $line_taxable;
+            $item_copy['exempted_amount'] = $is_exempted ? $line_gross : 0.0;
             $item_copy['gst_rate']       = $rate;
             $item_copy['gst_amount']     = $line_gst;
             $item_copy['cgst_amount']    = $line_cgst;
@@ -4967,12 +5076,14 @@ if (!function_exists('calculate_quotation_totals')) {
             $processed_items[] = $item_copy;
         }
 
-        $grand_total = round($total_taxable + $total_gst + $delivery_fee, 2);
+        $grand_total = round($total_exempted + $total_taxable + $total_gst + $delivery_fee, 2);
 
         return [
             'subtotal'        => round($raw_subtotal, 2),
+            'item_discounts_total' => round($item_discounts_total, 2),
             'discount'        => round($discount, 2),
             'delivery_fee'    => round($delivery_fee, 2),
+            'exempted_amount' => round($total_exempted, 2),
             'taxable_amount'  => round($total_taxable, 2),
             'total_gst'       => round($total_gst, 2),
             'total_cgst'      => round($total_cgst, 2),
@@ -5137,10 +5248,13 @@ if (!function_exists('submit_customer_quotation_change_request')) {
                     $custAction = ($newQty != $origQty) ? 'modified' : 'keep';
                     $newTotPcs = $isBundle ? ($newQty * $ppb) : $newQty;
                     $gstRate = (float)$item['gst_rate'];
+                    $discountPercent = (float)($item['discount_percent'] ?? 0);
                     $lineCalculation = calculate_quotation_totals([[
                         'unit_price' => $unitPrice,
                         'quantity' => $newQty,
                         'discount' => (float)$item['discount'],
+                        'discount_percent' => $discountPercent,
+                        'category_gst_treatment' => $item['category_gst_treatment'] ?? 'Taxable',
                         'gst_rate' => $gstRate
                     ]])['items'][0];
 
@@ -5149,6 +5263,7 @@ if (!function_exists('submit_customer_quotation_change_request')) {
                             quantity = ?,
                             customer_requested_quantity = ?,
                             total_pieces = ?,
+                            discount = ?,
                             total_price = ?,
                             taxable_amount = ?,
                             gst_amount = ?,
@@ -5164,6 +5279,7 @@ if (!function_exists('submit_customer_quotation_change_request')) {
                         $newQty,
                         $newQty,
                         $newTotPcs,
+                        $lineCalculation['discount'],
                         $lineCalculation['total_price'],
                         $lineCalculation['taxable_amount'],
                         $lineCalculation['gst_amount'],
@@ -5179,6 +5295,8 @@ if (!function_exists('submit_customer_quotation_change_request')) {
                         'unit_price' => $unitPrice,
                         'quantity'   => $newQty,
                         'discount'   => (float)$item['discount'],
+                        'discount_percent' => $discountPercent,
+                        'category_gst_treatment' => $item['category_gst_treatment'] ?? 'Taxable',
                         'gst_rate'   => $gstRate
                     ];
                     $active_item_ids[] = $itemId;
@@ -5189,6 +5307,8 @@ if (!function_exists('submit_customer_quotation_change_request')) {
                             'unit_price' => $unitPrice,
                             'quantity'   => (int)$item['quantity'],
                             'discount'   => (float)$item['discount'],
+                            'discount_percent' => (float)($item['discount_percent'] ?? 0),
+                            'category_gst_treatment' => $item['category_gst_treatment'] ?? 'Taxable',
                             'gst_rate'   => (float)$item['gst_rate']
                         ];
                         $active_item_ids[] = $itemId;
@@ -5343,6 +5463,8 @@ if (!function_exists('sync_final_quotation_to_invoice')) {
                 'unit_price' => (float)$ai['unit_price'],
                 'quantity'   => (int)$ai['quantity'],
                 'discount'   => (float)$ai['discount'],
+                'discount_percent' => (float)($ai['discount_percent'] ?? 0),
+                'category_gst_treatment' => $ai['category_gst_treatment'] ?? 'Taxable',
                 'gst_rate'   => (float)$ai['gst_rate']
             ];
         }
@@ -5488,6 +5610,71 @@ if (!function_exists('sync_final_quotation_to_invoice')) {
     }
 }
 
+if (!function_exists('render_invoice_transport_details')) {
+    function render_invoice_transport_details($order) {
+        $details = [];
+        $fieldLabels = [
+            'transport_to' => 'Receiving To Location',
+            'transport_name' => 'Transport Name',
+            'transport_contact' => 'Transport Contact No',
+            'transport_vehicle_number' => 'Vehicle No',
+            'transport_from' => 'Sending From Location',
+            'transport_branch' => 'Transport Branch',
+            'transport_lr_number' => 'LR / Parcel No',
+        ];
+
+        foreach ($fieldLabels as $field => $label) {
+            $value = trim((string)($order[$field] ?? ''));
+            if ($value !== '') {
+                $details[] = [$label, $value];
+            }
+        }
+
+        $dispatchDate = !empty($order['dispatch_date'])
+            ? $order['dispatch_date']
+            : ($order['transport_date'] ?? '');
+        if ($dispatchDate !== '' && $dispatchDate !== '0000-00-00') {
+            $details[] = ['Dispatch Date', format_dispatch_date_display($dispatchDate)];
+        }
+
+        $remarks = trim((string)($order['transport_remarks'] ?? ''));
+        if (empty($details) && $remarks === '') {
+            return '';
+        }
+
+        ob_start();
+        ?>
+        <div class="invoice-transport-details" style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; page-break-inside: avoid; break-inside: avoid;">
+          <div style="font-weight: 800; color: #17243A; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.4px; border-bottom: 1px solid #CBD5E1; padding-bottom: 4px; margin-bottom: 4px;">
+            Transport Details
+          </div>
+          <table style="width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.76rem; color: #1E293B; line-height: 1.35;">
+            <?php foreach (array_chunk($details, 2) as $row): ?>
+              <tr>
+                <?php foreach ($row as $detail): ?>
+                  <td style="width: 50%; padding: 2px 8px 2px 0; vertical-align: top; overflow-wrap: break-word; word-wrap: break-word;">
+                    <strong><?php echo htmlspecialchars($detail[0]); ?>:</strong> <?php echo htmlspecialchars($detail[1]); ?>
+                  </td>
+                <?php endforeach; ?>
+                <?php if (count($row) === 1): ?>
+                  <td style="width: 50%;"></td>
+                <?php endif; ?>
+              </tr>
+            <?php endforeach; ?>
+            <?php if ($remarks !== ''): ?>
+              <tr>
+                <td colspan="2" style="padding: 3px 0 0; border-top: 1px dashed #CBD5E1; overflow-wrap: break-word; word-wrap: break-word;">
+                  <strong>Remarks:</strong> <?php echo htmlspecialchars($remarks); ?>
+                </td>
+              </tr>
+            <?php endif; ?>
+          </table>
+        </div>
+        <?php
+        return ob_get_clean();
+    }
+}
+
 if (!function_exists('render_customer_tax_invoice_block')) {
     function render_customer_tax_invoice_block($order, $order_items, $logos, $order_gst, $has_transport) {
         ob_start();
@@ -5582,8 +5769,10 @@ if (!function_exists('render_customer_tax_invoice_block')) {
       </table>
 
       <!-- 2. Customer & Shipping Address Grid -->
-      <div style="display: flex; gap: 14px; margin-bottom: 16px; align-items: stretch;">
-        <div style="flex: 1; background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 8px; padding: 12px 14px;">
+      <table style="width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 16px;">
+        <tr>
+        <td style="width: 50%; padding: 0 7px 0 0; vertical-align: top;">
+        <div style="background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 8px; padding: 12px 14px; overflow-wrap: break-word; word-wrap: break-word;">
           <div style="font-weight: 800; color: #17243A; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #CBD5E1; padding-bottom: 5px; margin-bottom: 8px;">
             Billed Customer Details
           </div>
@@ -5608,8 +5797,9 @@ if (!function_exists('render_customer_tax_invoice_block')) {
             <strong>GST Number:</strong> <?php echo !empty($order['gst_number']) ? htmlspecialchars($order['gst_number']) : 'Not Provided'; ?>
           </div>
         </div>
-
-        <div style="flex: 1; background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 8px; padding: 12px 14px;">
+        </td>
+        <td style="width: 50%; padding: 0 0 0 7px; vertical-align: top;">
+        <div style="background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 8px; padding: 12px 14px; overflow-wrap: break-word; word-wrap: break-word;">
           <div style="font-weight: 800; color: #17243A; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #CBD5E1; padding-bottom: 5px; margin-bottom: 8px;">
             Shipping Address
           </div>
@@ -5632,47 +5822,13 @@ if (!function_exists('render_customer_tax_invoice_block')) {
               <div style="font-style: italic; color: #64748B; margin-top: 3px;">Landmark: <?php echo htmlspecialchars($order['landmark']); ?></div>
             <?php endif; ?>
           </div>
-        </div>
+          </div>
+          </td>
+          </tr>
+        </table>
       </div>
 
-      <?php if ($has_transport): ?>
-        <!-- 2.5 Transport / Parcel Reference Block (Print Only) -->
-        <div style="background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 8px; padding: 12px 14px; margin-bottom: 16px;">
-          <div style="font-weight: 800; color: #17243A; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #CBD5E1; padding-bottom: 5px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
-            <span>TRANSPORT / PARCEL DETAILS</span>
-            <span style="font-size: 0.7rem; background: #17243A; color: #C89B3C; font-weight: 700; padding: 2px 8px; border-radius: 4px;">DISPATCH REF</span>
-          </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 0.8rem; color: #1E293B;">
-            <?php if (!empty($order['transport_from'])): ?>
-              <div><strong>From Location:</strong> <?php echo htmlspecialchars($order['transport_from']); ?></div>
-            <?php endif; ?>
-            <?php if (!empty($order['transport_to'])): ?>
-              <div><strong>To Location:</strong> <?php echo htmlspecialchars($order['transport_to']); ?></div>
-            <?php endif; ?>
-            <?php if (!empty($order['transport_name'])): ?>
-              <div><strong>Transport Service:</strong> <?php echo htmlspecialchars($order['transport_name']); ?></div>
-            <?php endif; ?>
-            <?php if (!empty($order['transport_branch'])): ?>
-              <div><strong>Branch Location:</strong> <?php echo htmlspecialchars($order['transport_branch']); ?></div>
-            <?php endif; ?>
-            <?php if (!empty($order['transport_contact'])): ?>
-              <div><strong>Contact Phone:</strong> <?php echo htmlspecialchars($order['transport_contact']); ?></div>
-            <?php endif; ?>
-            <?php if (!empty($order['transport_lr_number'])): ?>
-              <div><strong>LR / Parcel No:</strong> <span style="font-family: monospace; font-weight: 700; color: #17243A;"><?php echo htmlspecialchars($order['transport_lr_number']); ?></span></div>
-            <?php endif; ?>
-            <?php if (!empty($order['transport_vehicle_number'])): ?>
-              <div><strong>Vehicle No:</strong> <?php echo htmlspecialchars($order['transport_vehicle_number']); ?></div>
-            <?php endif; ?>
-            <?php if (!empty($order['transport_date'])): ?>
-              <div><strong>Transport Date:</strong> <?php echo format_date($order['transport_date']); ?></div>
-            <?php endif; ?>
-            <?php if (!empty($order['transport_remarks'])): ?>
-              <div style="grid-column: span 2; border-top: 1px dashed #CBD5E1; padding-top: 4px; margin-top: 2px;"><strong>Remarks:</strong> <?php echo htmlspecialchars($order['transport_remarks']); ?></div>
-            <?php endif; ?>
-          </div>
-        </div>
-      <?php endif; ?>
+      <?php echo render_invoice_transport_details($order); ?>
 
       <!-- 3. Ordered Items Table -->
       <div style="font-weight: 800; color: #17243A; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">Order Items Summary</div>
@@ -5682,8 +5838,7 @@ if (!function_exists('render_customer_tax_invoice_block')) {
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 28px; text-align: center; vertical-align: middle;">#</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 8px; vertical-align: middle; line-height: 1.25;">Notebook Item &amp; Variety</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 100px; text-align: center; vertical-align: middle;">HSN-PRODUCT-CODE</th>
-            <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center; vertical-align: middle;">Pcs / Bundle</th>
-            <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 75px; text-align: center; vertical-align: middle;">Bundles</th>
+            <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 75px; text-align: center; vertical-align: middle;">Qty</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: center; vertical-align: middle;">Total Pieces</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 85px; text-align: right; vertical-align: middle;">Single Piece Rate</th>
             <th style="background: #17243A; color: #FFFFFF; border: 1px solid #17243A; padding: 7px 6px; width: 95px; text-align: right; vertical-align: middle;">Total Price</th>
@@ -5710,19 +5865,13 @@ if (!function_exists('render_customer_tax_invoice_block')) {
                     <span><?php echo htmlspecialchars($itmVInfo['page_count']); ?></span> &bull;
                   <?php endif; ?>
                   <span>Variety: <?php echo htmlspecialchars($itmVInfo['variety'] ?: 'Unruled'); ?></span>
-                  <?php if (!empty($itmVInfo['order_type'])): ?>
-                    &bull; <span><?php echo htmlspecialchars($itmVInfo['order_type']); ?></span>
-                  <?php endif; ?>
                 </div>
               </td>
               <td style="border: 1px solid #CBD5E1; padding: 7px 8px; font-family: monospace; font-weight: 700; color: #17243A; text-align: center; font-size: 0.78rem; vertical-align: middle;">
                 <?php echo htmlspecialchars($itemCode ?: '-'); ?>
               </td>
-              <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; vertical-align: middle; color: #475569; font-size: 0.85rem;">
-                <?php echo $itmIsBundle ? ($itmPpb . ' Pcs') : '1 (Loose)'; ?>
-              </td>
               <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; vertical-align: middle; font-weight: 700; color: #17243A; font-size: 0.88rem;">
-                <?php echo $itmIsBundle ? $itmQty : '&mdash;'; ?>
+                <?php echo $itmQty; ?>
               </td>
               <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; vertical-align: middle; font-weight: 700; color: #0F172A; font-size: 0.88rem; background: #F8FAFC;">
                 <?php echo $itmTotalPieces; ?> Pcs
@@ -5734,61 +5883,61 @@ if (!function_exists('render_customer_tax_invoice_block')) {
         </tbody>
         <tbody class="invoice-summary" style="page-break-inside: avoid; break-inside: avoid;">
           <tr>
-            <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #475569;">Exempted Amount:</td>
+            <td colspan="6" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #475569;">Exempted Amount:</td>
             <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order_gst['exempted_amount'] ?? 0); ?></td>
           </tr>
           <tr>
-            <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #475569;">Taxable Amount:</td>
+            <td colspan="6" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #475569;">Taxable Amount:</td>
             <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order_gst['taxable_amount'] ?? 0); ?></td>
           </tr>
           <?php if (($order['discount'] ?? 0) > 0): ?>
             <tr>
-              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; color: #16A34A; font-weight: 600;">Discount Applied:</td>
+              <td colspan="6" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; color: #16A34A; font-weight: 600;">Discount Applied:</td>
               <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; color: #16A34A; font-weight: 700;">-<?php echo format_price($order['discount']); ?></td>
             </tr>
           <?php endif; ?>
           <?php if (!empty($order_gst['has_multiple_rates'])): ?>
             <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
               <tr>
-                <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;"><?php echo htmlspecialchars($r['rate_label']); ?>:</td>
+                <td colspan="6" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;"><?php echo htmlspecialchars($r['rate_label']); ?>:</td>
                 <td style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #475569;"><?php echo format_price($r['gst_amount']); ?></td>
               </tr>
             <?php endforeach; ?>
             <tr>
-              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">CGST:</td>
+              <td colspan="6" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">CGST:</td>
               <td style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #475569;"><?php echo format_price($order_gst['cgst'] ?? 0); ?></td>
             </tr>
             <tr>
-              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">SGST:</td>
+              <td colspan="6" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">SGST:</td>
               <td style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #475569;"><?php echo format_price($order_gst['sgst'] ?? 0); ?></td>
             </tr>
             <tr>
-              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #17243A;">Total GST:</td>
+              <td colspan="6" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #17243A;">Total GST:</td>
               <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order_gst['total_gst']); ?></td>
             </tr>
           <?php else: ?>
             <?php $single_rate = !empty($order_gst['rates_breakdown']) ? reset($order_gst['rates_breakdown']) : null; ?>
             <tr>
-              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 0; ?>%):</td>
+              <td colspan="6" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 0; ?>%):</td>
               <td style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #475569;"><?php echo format_price($order_gst['cgst'] ?? 0); ?></td>
             </tr>
             <tr>
-              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 0; ?>%):</td>
+              <td colspan="6" style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #64748B; font-size: 0.78rem;">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 0; ?>%):</td>
               <td style="border: 1px solid #CBD5E1; padding: 5px 10px; text-align: right; color: #475569;"><?php echo format_price($order_gst['sgst'] ?? 0); ?></td>
             </tr>
             <tr>
-              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #17243A;">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 0; ?>%):</td>
+              <td colspan="6" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #17243A;">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 0; ?>%):</td>
               <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order_gst['total_gst'] ?? 0); ?></td>
             </tr>
           <?php endif; ?>
           <?php if (($order['delivery_fee'] ?? 0) > 0): ?>
             <tr>
-              <td colspan="7" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #475569;">Delivery Fee:</td>
+              <td colspan="6" style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 600; color: #475569;">Delivery Fee:</td>
               <td style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: right; font-weight: 700; color: #17243A;"><?php echo format_price($order['delivery_fee']); ?></td>
             </tr>
           <?php endif; ?>
           <tr style="background: #17243A; color: #FFFFFF; font-size: 0.95rem;">
-            <td colspan="7" style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; text-transform: uppercase;">Grand Total:</td>
+            <td colspan="6" style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; text-transform: uppercase;">Grand Total:</td>
             <td style="border: 1px solid #17243A; padding: 9px 10px; text-align: right; font-weight: 800; color: #C89B3C;"><?php echo format_price($order_gst['grand_total']); ?></td>
           </tr>
         </tbody>

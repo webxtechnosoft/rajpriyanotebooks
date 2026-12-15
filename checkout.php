@@ -677,14 +677,14 @@ require_once __DIR__ . '/includes/header.php';
 
           <div class="d-flex justify-content-between mb-3">
             <span class="text-secondary">Delivery Fee</span>
-            <span class="fw-semibold text-navy"><?php echo ($totals['delivery_fee'] == 0) ? '<span class="text-success">FREE</span>' : format_price($totals['delivery_fee']); ?></span>
+            <span class="fw-semibold text-navy"><?php echo ($totals['delivery_fee'] == 0) ? '<span class="text-navy">TO PAY</span><span class="d-block small text-muted text-end">Payable separately</span>' : format_price($totals['delivery_fee']); ?></span>
           </div>
 
           <hr class="my-3">
 
           <div class="d-flex justify-content-between mb-3 fs-5">
             <span class="fw-bold text-navy">Grand Total</span>
-            <span class="fw-bold text-gold"><?php echo format_price($totals['grand_total']); ?></span>
+            <span class="fw-bold text-gold"><?php echo format_price($totals['subtotal']); ?></span>
           </div>
 
           <div class="small text-muted py-1.5 px-2 bg-light rounded text-center mb-3 border border-light-subtle" style="font-size: 0.75rem;">

@@ -404,6 +404,14 @@ require_once __DIR__ . '/includes/header.php';
                   $curQty = (int)$item['quantity'];
                   $isQtyChanged = !$isRemoved && ($origQty !== $curQty || ($item['customer_action'] ?? '') === 'modified');
                   $itemStatus = $item['item_status'] ?? 'Pending';
+                  $itemDiscountAmount = max(0.0, (float)($item['discount'] ?? 0));
+                  $itemDiscountPercent = min(100.0, max(0.0, (float)($item['discount_percent'] ?? 0)));
+                  $itemBaseAmount = (float)$item['unit_price'] * max(1, $curQty);
+                  if ($itemDiscountPercent === 0.0 && $itemDiscountAmount > 0 && $itemBaseAmount > 0) {
+                      $itemDiscountPercent = min(100.0, round(($itemDiscountAmount / $itemBaseAmount) * 100, 8));
+                  } elseif ($itemDiscountPercent > 0) {
+                      $itemDiscountAmount = round($itemBaseAmount * $itemDiscountPercent / 100, 2);
+                  }
                 ?>
                   <tr class="<?php echo $isRemoved ? 'table-danger-subtle opacity-75' : ($isQtyChanged ? 'table-warning-subtle' : ''); ?>">
                     <td class="text-center small text-muted"><?php echo $line_num++; ?></td>
@@ -449,8 +457,8 @@ require_once __DIR__ . '/includes/header.php';
                     </td>
                     <td class="text-end fw-semibold">
                       ₹<?php echo number_format((float)$item['unit_price'], 2); ?>
-                      <?php if ((float)$item['discount'] > 0): ?>
-                        <div class="small text-success">-₹<?php echo number_format((float)$item['discount'], 2); ?> disc</div>
+                      <?php if ($itemDiscountAmount > 0): ?>
+                        <div class="small text-success">-<?php echo number_format($itemDiscountPercent, 2); ?>% (-₹<?php echo number_format($itemDiscountAmount, 2); ?>) disc</div>
                       <?php endif; ?>
                     </td>
                     <td class="text-center small fw-semibold text-primary">
@@ -526,7 +534,7 @@ require_once __DIR__ . '/includes/header.php';
                 <div class="d-flex justify-content-between py-1.5 border-bottom">
                   <span class="text-secondary small">Delivery / Transport Charges:</span>
                   <span class="fw-semibold text-navy">
-                    <?php echo (float)$single_quotation['delivery_fee'] > 0 ? ('₹' . number_format((float)$single_quotation['delivery_fee'], 2)) : 'Free / As Agreed'; ?>
+                    <?php echo (float)$single_quotation['delivery_fee'] > 0 ? ('₹' . number_format((float)$single_quotation['delivery_fee'], 2)) : 'TO PAY'; ?>
                   </span>
                 </div>
 

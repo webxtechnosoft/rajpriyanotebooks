@@ -158,7 +158,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $p_ppb = max(1, (int)($item['pieces_per_bundle'] ?? 1));
             $p_qty = max(1, (int)($item['quantity'] ?? 1));
             $p_unit_price = max(0.0, (float)($item['unit_price'] ?? 0.0));
-            $p_discount = max(0.0, (float)($item['discount'] ?? 0.0));
+            $discount_percent_raw = $item['discount_percent'] ?? '0';
+            if ($discount_percent_raw === '') {
+                $discount_percent_raw = '0';
+            }
+            if (!is_numeric($discount_percent_raw)
+                || !is_finite((float)$discount_percent_raw)
+                || (float)$discount_percent_raw < 0
+                || (float)$discount_percent_raw > 100) {
+                set_flash('error', 'Each product discount must be between 0 and 100%.');
+                header("Location: quotation.php?" . ($post_q_id > 0 ? 'id=' . $post_q_id : 'order_id=' . $order_id));
+                exit();
+            }
+            $p_discount_percent = (float)$discount_percent_raw;
+            $p_discount = round(($p_unit_price * $p_qty) * $p_discount_percent / 100, 2);
             $p_gst_rate = isset($item['gst_rate']) && is_numeric($item['gst_rate']) ? (float)$item['gst_rate'] : 18.00;
             $p_prod_id = !empty($item['product_id']) ? (int)$item['product_id'] : null;
             $p_var_id = !empty($item['variant_id']) ? (int)$item['variant_id'] : null;
@@ -189,6 +202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 'total_pieces' => $total_pieces,
                 'unit_price' => $p_unit_price,
                 'discount' => $p_discount,
+                'discount_percent' => $p_discount_percent,
                 'gst_rate' => $p_gst_rate,
                 'item_status' => $item_status,
                 'original_quantity' => $orig_qty,
@@ -362,14 +376,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 INSERT INTO quotation_items (
                     quotation_id, product_id, variant_id, product_code, product_name,
                     variety, ruling_type, page_count, order_type, pieces_per_bundle,
-                    quantity, total_pieces, unit_price, discount, total_price,
+                    quantity, total_pieces, unit_price, discount, discount_percent, total_price,
                     gst_rate, taxable_amount, gst_amount, cgst_amount, sgst_amount,
                     item_status, original_quantity, customer_requested_quantity, customer_action,
                     is_customer_removed, admin_comment
                 ) VALUES (
                     ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?
@@ -401,6 +415,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $pItem['total_pieces'],
                     $pItem['unit_price'],
                     $pItem['discount'],
+                    $pItem['discount_percent'],
                     $pTot,
                     $pGstRate,
                     $pTaxable,
@@ -447,7 +462,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 // Fetch active catalog products and variants for "+ Add Product" picker
 $catalog_products = $db->query("
-    SELECT p.id, p.name, p.sku, p.price, p.sale_price, p.pages, p.size, p.gst_rate, p.std_qty, p.brand_name,
+    SELECT p.id, p.name, p.sku, p.price, p.sale_price, p.discounted_price_ruled, p.selling_price_ruled,
+           p.discounted_price_unruled, p.selling_price_unruled, p.pages, p.size, p.gst_rate, p.std_qty, p.brand_name,
            c.gst_treatment AS category_gst_treatment
     FROM products p
     LEFT JOIN categories c ON c.id = p.category_id
@@ -455,11 +471,31 @@ $catalog_products = $db->query("
     ORDER BY p.name ASC
 ")->fetchAll(PDO::FETCH_ASSOC);
 
+$catalog_products_by_id = [];
+foreach ($catalog_products as &$catalog_product) {
+    $catalog_product['catalog_piece_price'] = get_product_single_piece_price($catalog_product, 'Unruled');
+    $catalog_products_by_id[(int)$catalog_product['id']] = $catalog_product;
+}
+unset($catalog_product);
+
 $catalog_variants = $db->query("
     SELECT pv.id, pv.product_id, pv.product_code, pv.page_count, pv.variety, pv.variety_display, pv.bundle_qty, pv.selling_price
     FROM product_variants pv 
     ORDER BY pv.product_id ASC, pv.variety_display ASC
 ")->fetchAll(PDO::FETCH_ASSOC);
+
+foreach ($catalog_variants as &$catalog_variant) {
+    $catalog_product = $catalog_products_by_id[(int)$catalog_variant['product_id']] ?? null;
+    $catalog_variant['catalog_piece_price'] = $catalog_product
+        ? get_product_single_piece_price(
+            $catalog_product,
+            $catalog_variant['variety_display'] ?: $catalog_variant['variety'],
+            (int)$catalog_variant['id'],
+            $catalog_variant['product_code'] ?? ''
+        )
+        : max(0.0, (float)($catalog_variant['selling_price'] ?? 0));
+}
+unset($catalog_variant);
 
 // Map variants by product_id
 $variants_by_product = [];
@@ -955,8 +991,8 @@ require_once __DIR__ . '/includes/admin_header.php';
                 <th style="min-width: 80px;" class="text-center">Pcs/Bdl</th>
                 <th style="min-width: 90px;" class="text-center">Qty</th>
                 <th style="min-width: 85px;" class="text-center">Total Pcs</th>
-                <th style="min-width: 110px;" class="text-end">Unit Price (₹)</th>
-                <th style="min-width: 90px;" class="text-end">Disc (₹)</th>
+                <th style="min-width: 150px;" class="text-end">Unit Price (₹)</th>
+                <th style="min-width: 90px;" class="text-end">Disc (%)</th>
                 <th style="min-width: 80px;" class="text-center">GST %</th>
                 <th style="min-width: 110px;" class="text-end">Line Total (₹)</th>
                 <th style="min-width: 130px;" class="text-center">Approval Status</th>
@@ -978,7 +1014,13 @@ require_once __DIR__ . '/includes/admin_header.php';
                   $qty = max(1, (int)($it['quantity'] ?? 1));
                   $totPcs = $isBundle ? ($qty * $ppb) : $qty;
                   $unitP = (float)($it['unit_price'] ?? ($it['price'] ?? 0));
-                  $disc = (float)($it['discount'] ?? 0);
+                  $disc = max(0.0, (float)($it['discount'] ?? 0));
+                  $discPercent = min(100.0, max(0.0, (float)($it['discount_percent'] ?? 0)));
+                  if ($discPercent === 0.0 && $disc > 0 && $unitP * $qty > 0) {
+                      $discPercent = min(100.0, round(($disc / ($unitP * $qty)) * 100, 8));
+                  }
+                  $discPercentDisplay = rtrim(rtrim(number_format($discPercent, 8, '.', ''), '0'), '.');
+                  $disc = $discPercent > 0 ? round(($unitP * $qty) * $discPercent / 100, 2) : $disc;
                   $lineTot = max(0, ($unitP * $qty) - $disc);
                   $gstR = (float)($it['gst_rate'] ?? 18.00);
 
@@ -1037,12 +1079,12 @@ require_once __DIR__ . '/includes/admin_header.php';
                     <td class="text-center">
                       <span class="fw-bold text-navy item-total-pieces-label"><?php echo number_format($totPcs); ?></span>
                     </td>
-                    <td>
-                      <input type="number" step="0.01" min="0.01" name="items[<?php echo $idx; ?>][unit_price]" class="form-control form-control-sm text-end fw-semibold item-unit-price" value="<?php echo number_format($unitP, 2, '.', ''); ?>" oninput="recalcRow(this)" required>
+                    <td style="min-width: 150px;">
+                      <input type="number" step="0.01" min="0.01" name="items[<?php echo $idx; ?>][unit_price]" class="form-control form-control-sm text-end fw-semibold item-unit-price" style="min-width: 130px;" value="<?php echo number_format($unitP, 2, '.', ''); ?>" oninput="recalcRow(this)" required>
                       <div class="small text-muted text-end item-price-caption mt-1"></div>
                     </td>
                     <td>
-                      <input type="number" step="0.01" min="0" name="items[<?php echo $idx; ?>][discount]" class="form-control form-control-sm text-end item-discount" value="<?php echo number_format($disc, 2, '.', ''); ?>" oninput="recalcRow(this)">
+                      <input type="number" step="0.00000001" min="0" max="100" name="items[<?php echo $idx; ?>][discount_percent]" class="form-control form-control-sm text-end item-discount" value="<?php echo htmlspecialchars($discPercentDisplay !== '' ? $discPercentDisplay : '0'); ?>" oninput="recalcRow(this)">
                     </td>
                     <td class="text-center">
                       <?php if (strcasecmp((string)($it['category_gst_treatment'] ?? 'Taxable'), 'Exempted') !== 0): ?>
@@ -1111,6 +1153,11 @@ require_once __DIR__ . '/includes/admin_header.php';
           <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
             <span class="text-secondary">Subtotal (Active Items):</span>
             <span class="fw-bold text-navy fs-6" id="summarySubtotal">₹0.00</span>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center py-2 border-bottom" id="summaryItemDiscountRow">
+            <span class="text-secondary">Product Discounts (included in subtotal):</span>
+            <span class="fw-semibold text-success" id="summaryItemDiscount">₹0.00</span>
           </div>
 
           <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
@@ -1310,13 +1357,12 @@ require_once __DIR__ . '/includes/admin_header.php';
               <option value="<?php echo $cp['id']; ?>" 
                       data-name="<?php echo htmlspecialchars($cp['name']); ?>"
                       data-sku="<?php echo htmlspecialchars($cp['sku']); ?>"
-                      data-price="<?php echo (float)$cp['price']; ?>"
-                      data-sale-price="<?php echo (float)($cp['sale_price'] ?? $cp['price']); ?>"
+                      data-piece-price="<?php echo number_format((float)$cp['catalog_piece_price'], 2, '.', ''); ?>"
                       data-pages="<?php echo (int)$cp['pages']; ?>"
                       data-std-qty="<?php echo (int)($cp['std_qty'] ?? 1); ?>"
                       data-gst="<?php echo (float)$cp['gst_rate']; ?>"
                       data-gst-treatment="<?php echo htmlspecialchars($cp['category_gst_treatment'] ?? 'Taxable'); ?>">
-                <?php echo htmlspecialchars($cp['name']); ?> (HSN-PRODUCT-CODE: <?php echo htmlspecialchars($cp['sku']); ?>) — <?php echo htmlspecialchars($cp['pages']); ?> Pages — ₹<?php echo number_format($cp['sale_price'] ?: $cp['price'], 2); ?>
+                <?php echo htmlspecialchars($cp['name']); ?> (HSN-PRODUCT-CODE: <?php echo htmlspecialchars($cp['sku']); ?>) — <?php echo htmlspecialchars($cp['pages']); ?> Pages — ₹<?php echo number_format((float)$cp['catalog_piece_price'], 2); ?> per piece
               </option>
             <?php endforeach; ?>
           </select>
@@ -1388,9 +1434,11 @@ function onModalProductSelect() {
 
     const opt = sel.options[sel.selectedIndex];
     const stdQty = parseInt(opt.getAttribute('data-std-qty') || 1, 10);
-    const salePrice = parseFloat(opt.getAttribute('data-sale-price') || 0);
+    const piecePrice = parseFloat(opt.getAttribute('data-piece-price') || 0);
     const gstRate = parseFloat(opt.getAttribute('data-gst') || 18.0);
     const gstTreatment = opt.getAttribute('data-gst-treatment') || 'Taxable';
+    document.getElementById('modalOrderType').value = 'Bundle';
+    document.getElementById('modalPpb').readOnly = false;
     document.getElementById('modalGstRateWrap').style.display = gstTreatment === 'Exempted' ? 'none' : '';
 
     const variants = catalogVariantsByProduct[pid] || [];
@@ -1406,6 +1454,7 @@ function onModalProductSelect() {
             vOpt.setAttribute('data-variety', v.variety_display || v.variety || '');
             vOpt.setAttribute('data-bundle-qty', v.bundle_qty || stdQty);
             vOpt.setAttribute('data-pages', v.page_count || opt.getAttribute('data-pages'));
+            vOpt.setAttribute('data-piece-price', v.catalog_piece_price || piecePrice);
             vSelect.appendChild(vOpt);
         });
         vContainer.style.display = 'block';
@@ -1416,7 +1465,7 @@ function onModalProductSelect() {
     document.getElementById('modalPpb').value = stdQty;
     document.getElementById('modalQty').value = 1;
     // Bundle price default if bundle
-    const bundlePrice = (salePrice * stdQty).toFixed(2);
+    const bundlePrice = (piecePrice * stdQty).toFixed(2);
     document.getElementById('modalPrice').value = bundlePrice;
     document.getElementById('modalGst').value = gstRate;
 
@@ -1429,19 +1478,18 @@ function onModalVariantSelect() {
     const btnAdd = document.getElementById('modalBtnAdd');
     const pSel = document.getElementById('modalProductSelect');
     const pOpt = pSel.options[pSel.selectedIndex];
-    const salePrice = parseFloat(pOpt.getAttribute('data-sale-price') || 0);
-
     if (vSel.value) {
         const vOpt = vSel.options[vSel.selectedIndex];
         const bQty = parseInt(vOpt.getAttribute('data-bundle-qty') || 1, 10);
+        const piecePrice = parseFloat(vOpt.getAttribute('data-piece-price') || pOpt.getAttribute('data-piece-price') || 0);
         document.getElementById('modalPpb').value = bQty;
         if (document.getElementById('modalOrderType').value === 'Piece') {
             document.getElementById('modalPpb').value = '1';
             document.getElementById('modalPpb').readOnly = true;
-            document.getElementById('modalPrice').value = salePrice.toFixed(2);
+            document.getElementById('modalPrice').value = piecePrice.toFixed(2);
         } else {
             document.getElementById('modalPpb').readOnly = false;
-            document.getElementById('modalPrice').value = (salePrice * bQty).toFixed(2);
+            document.getElementById('modalPrice').value = (piecePrice * bQty).toFixed(2);
         }
         btnAdd.disabled = false;
     } else {
@@ -1455,16 +1503,31 @@ function onModalOrderTypeChange() {
     const priceInput = document.getElementById('modalPrice');
     const productSelect = document.getElementById('modalProductSelect');
     const productOption = productSelect.options[productSelect.selectedIndex];
-    const salePrice = parseFloat(productOption ? productOption.getAttribute('data-sale-price') : 0) || 0;
+    const variantSelect = document.getElementById('modalVariantSelect');
+    const variantOption = variantSelect && variantSelect.value
+        ? variantSelect.options[variantSelect.selectedIndex]
+        : null;
+    const piecePrice = parseFloat(
+        (variantOption && variantOption.getAttribute('data-piece-price'))
+        || (productOption && productOption.getAttribute('data-piece-price'))
+        || 0
+    ) || 0;
 
     if (orderType === 'Piece') {
         ppbInput.value = '1';
         ppbInput.readOnly = true;
-        priceInput.value = salePrice.toFixed(2);
+        priceInput.value = piecePrice.toFixed(2);
     } else {
         ppbInput.readOnly = false;
-        const ppb = Math.max(1, parseInt(ppbInput.value || 1, 10));
-        priceInput.value = (salePrice * ppb).toFixed(2);
+        const ppb = Math.max(1, parseInt(
+            (variantOption && variantOption.getAttribute('data-bundle-qty'))
+            || (productOption && productOption.getAttribute('data-std-qty'))
+            || ppbInput.value
+            || 1,
+            10
+        ));
+        ppbInput.value = String(ppb);
+        priceInput.value = (piecePrice * ppb).toFixed(2);
     }
 }
 
@@ -1473,8 +1536,16 @@ function onModalPpbChange() {
     const ppb = Math.max(1, parseInt(document.getElementById('modalPpb').value || 1, 10));
     const productSelect = document.getElementById('modalProductSelect');
     const productOption = productSelect.options[productSelect.selectedIndex];
-    const salePrice = parseFloat(productOption ? productOption.getAttribute('data-sale-price') : 0) || 0;
-    document.getElementById('modalPrice').value = (salePrice * ppb).toFixed(2);
+    const variantSelect = document.getElementById('modalVariantSelect');
+    const variantOption = variantSelect && variantSelect.value
+        ? variantSelect.options[variantSelect.selectedIndex]
+        : null;
+    const piecePrice = parseFloat(
+        (variantOption && variantOption.getAttribute('data-piece-price'))
+        || (productOption && productOption.getAttribute('data-piece-price'))
+        || 0
+    ) || 0;
+    document.getElementById('modalPrice').value = (piecePrice * ppb).toFixed(2);
 }
 
 function addProductToTable() {
@@ -1559,12 +1630,12 @@ function addProductToTable() {
         <td class="text-center">
             <span class="fw-bold text-navy item-total-pieces-label">${totalPcs.toLocaleString()}</span>
         </td>
-        <td>
-            <input type="number" step="0.01" min="0.01" name="items[${idx}][unit_price]" class="form-control form-control-sm text-end fw-semibold item-unit-price" value="${unitPrice.toFixed(2)}" oninput="recalcRow(this)" required>
+        <td style="min-width: 150px;">
+            <input type="number" step="0.01" min="0.01" name="items[${idx}][unit_price]" class="form-control form-control-sm text-end fw-semibold item-unit-price" style="min-width: 130px;" value="${unitPrice.toFixed(2)}" oninput="recalcRow(this)" required>
             <div class="small text-muted text-end item-price-caption mt-1"></div>
         </td>
         <td>
-            <input type="number" step="0.01" min="0" name="items[${idx}][discount]" class="form-control form-control-sm text-end item-discount" value="0.00" oninput="recalcRow(this)">
+            <input type="number" step="0.00000001" min="0" max="100" name="items[${idx}][discount_percent]" class="form-control form-control-sm text-end item-discount" value="0.00000000" oninput="recalcRow(this)">
         </td>
         <td class="text-center">
             ${gstTreatment === 'Exempted' ? '' : `<span class="badge bg-info-subtle text-primary border border-primary-subtle fw-bold">${gstRate}%</span>`}
@@ -1606,7 +1677,7 @@ function addProductToTable() {
     pSel.value = '';
     onModalProductSelect();
 
-    recalcAll();
+    recalcRow(tr.querySelector('.item-order-type'));
 }
 
 function quickSetItemStatus(itemId, idx, newStatus) {
@@ -1726,7 +1797,7 @@ function recalcRow(inputElem) {
     const typedQty = parseInt(qtyInput.value || 1, 10);
     const qty = Number.isFinite(typedQty) ? Math.max(1, typedQty) : 1;
     let unitPrice = Math.max(0, parseFloat(unitPriceInput.value || 0));
-    const disc = Math.max(0, parseFloat(row.querySelector('.item-discount').value || 0));
+    const discountPercent = Math.min(100, Math.max(0, parseFloat(row.querySelector('.item-discount').value || 0)));
     const changedField = inputElem.classList.contains('item-ppb') ? 'ppb'
         : inputElem.classList.contains('item-unit-price') ? 'unit'
         : inputElem.classList.contains('item-qty') ? 'qty'
@@ -1781,13 +1852,12 @@ function recalcRow(inputElem) {
     row.dataset.bundleUnitPrice = unitPrice.toFixed(2);
     const priceCaption = row.querySelector('.item-price-caption');
     if (priceCaption) {
-        priceCaption.textContent = orderType === 'Bundle'
-            ? 'Piece: ₹' + piecePrice.toFixed(2)
-            : 'Piece Price';
+        priceCaption.textContent = 'Per piece: ₹' + piecePrice.toFixed(2);
     }
 
     const totalPcs = (orderType === 'Bundle') ? (qty * ppb) : qty;
-    const lineTotal = Math.max(0, Math.round(((unitPrice * qty) - disc) * 100) / 100);
+    const lineDiscount = Math.round((unitPrice * qty * discountPercent / 100) * 100) / 100;
+    const lineTotal = Math.max(0, Math.round(((unitPrice * qty) - lineDiscount) * 100) / 100);
 
     row.querySelector('.item-total-pieces-label').textContent = totalPcs.toLocaleString();
     row.querySelector('.item-line-total-label').textContent = '₹' + lineTotal.toFixed(2);
@@ -1798,21 +1868,27 @@ function recalcRow(inputElem) {
 function recalcAll() {
     const rows = document.querySelectorAll('.quotation-item-row');
     let rawSubtotal = 0;
+    let itemDiscountsTotal = 0;
+    let totalExempted = 0;
     const rowData = [];
 
     rows.forEach(row => {
+        if (row.getAttribute('data-customer-removed') === '1') return;
+
         const qty = Math.max(1, parseInt(row.querySelector('.item-qty').value || 1, 10));
         const unitPrice = Math.max(0, parseFloat(row.querySelector('.item-unit-price').value || 0));
-        const disc = Math.max(0, parseFloat(row.querySelector('.item-discount').value || 0));
+        const discountPercent = Math.min(100, Math.max(0, parseFloat(row.querySelector('.item-discount').value || 0)));
+        const lineDiscount = Math.round((unitPrice * qty * discountPercent / 100) * 100) / 100;
         const gstRate = parseFloat(row.querySelector('.item-gst-rate').value || 18.0);
         const isTaxable = row.getAttribute('data-gst-treatment') !== 'Exempted';
-        const lineTotal = Math.max(0, Math.round(((unitPrice * qty) - disc) * 100) / 100);
+        const lineTotal = Math.max(0, Math.round(((unitPrice * qty) - lineDiscount) * 100) / 100);
 
         rawSubtotal += lineTotal;
+        itemDiscountsTotal += lineDiscount;
         rowData.push({
             lineTotal: lineTotal,
-            gstRate: gstRate,
-            isTaxable: isTaxable
+            isTaxable: isTaxable,
+            gstRate: gstRate
         });
     });
 
@@ -1830,6 +1906,11 @@ function recalcAll() {
         if (overallDiscount > 0 && rawSubtotal > 0) {
             const proratedDisc = Math.round(((item.lineTotal / rawSubtotal) * overallDiscount) * 100) / 100;
             lineGross = Math.max(0, Math.round((item.lineTotal - proratedDisc) * 100) / 100);
+        }
+
+        if (!item.isTaxable) {
+            totalExempted += lineGross;
+            return;
         }
 
         const rateKey = item.gstRate.toFixed(2);
@@ -1862,9 +1943,10 @@ function recalcAll() {
         }
     });
 
-    const grandTotal = Math.max(0, totalTaxable + totalGst + deliveryFee);
+    const grandTotal = Math.max(0, totalExempted + totalTaxable + totalGst + deliveryFee);
 
     document.getElementById('summarySubtotal').textContent = '₹' + rawSubtotal.toFixed(2);
+    document.getElementById('summaryItemDiscount').textContent = '₹' + itemDiscountsTotal.toFixed(2);
     const hasTaxableItems = rowData.some(item => item.isTaxable);
     document.getElementById('summaryTaxableRow').style.display = hasTaxableItems ? '' : 'none';
     document.getElementById('summaryGstBreakdown').style.display = hasTaxableItems ? '' : 'none';

@@ -16,6 +16,7 @@ define('DB_USER', 'webxtech_db');
 define('DB_PASS', 'Webxtech_db');
 define('DB_NAME', 'webxtech_rajpriyanotebooks');
 
+
 // Configurable Admin WhatsApp Number (Country code required, digits only)
 if (!defined('ADMIN_WHATSAPP_NUMBER')) {
     define('ADMIN_WHATSAPP_NUMBER', '919842746472');
