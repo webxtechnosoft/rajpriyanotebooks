@@ -191,6 +191,8 @@ CREATE TABLE `order_items` (
   `total_pieces` int(11) NOT NULL DEFAULT 1,
   `order_type` varchar(50) DEFAULT NULL,
   `total_price` decimal(10,2) NOT NULL,
+  `discount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `discount_percent` decimal(12,8) NOT NULL DEFAULT 0.00000000,
   `gst_rate` decimal(5,2) DEFAULT NULL,
   `taxable_amount` decimal(10,2) DEFAULT NULL,
   `gst_amount` decimal(10,2) DEFAULT NULL,

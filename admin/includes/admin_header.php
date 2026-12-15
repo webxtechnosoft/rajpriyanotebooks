@@ -335,6 +335,37 @@ $current_admin_page = basename($_SERVER['PHP_SELF']);
         word-wrap: break-word;
       }
 
+      .invoice-items-wrapper {
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow: visible !important;
+      }
+
+      .invoice-items-wrapper > table {
+        width: 100% !important;
+        max-width: 100% !important;
+        table-layout: fixed !important;
+        font-size: 7.5pt !important;
+      }
+
+      .invoice-items-wrapper th,
+      .invoice-items-wrapper td {
+        padding: 3px 2px !important;
+        font-size: 7.5pt !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+      }
+
+      .invoice-items-wrapper code,
+      .invoice-items-wrapper .badge {
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+      }
+
+      .invoice-items-wrapper tfoot td {
+        font-size: 8pt !important;
+      }
+
       .bg-white, .p-4, .border, .rounded-3,
       .admin-main .p-4, .admin-main .px-4, .admin-main .py-4,
       .admin-main .p-5, .admin-main .py-5 {

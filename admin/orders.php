@@ -107,6 +107,117 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         set_flash('success', "Order #$order_id status updated to '$order_status'.");
         header("Location: orders.php?view=" . $order_id);
         exit();
+    } elseif ($_POST['action'] === 'save_item_discounts') {
+        $order_id = (int)($_POST['order_id'] ?? 0);
+        $submittedDiscounts = $_POST['item_discounts'] ?? null;
+
+        if ($order_id <= 0 || !is_array($submittedDiscounts)) {
+            set_flash('error', 'Invalid item discount submission.');
+            header("Location: orders.php" . ($order_id > 0 ? "?view=" . $order_id : ""));
+            exit();
+        }
+
+        try {
+            $db->beginTransaction();
+
+            $stmt_order = $db->prepare("SELECT * FROM orders WHERE id = ? FOR UPDATE");
+            $stmt_order->execute([$order_id]);
+            $discount_order = $stmt_order->fetch(PDO::FETCH_ASSOC);
+            if (!$discount_order) {
+                throw new InvalidArgumentException('The selected order could not be found.');
+            }
+
+            $stmt_items = $db->prepare("SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC FOR UPDATE");
+            $stmt_items->execute([$order_id]);
+            $discount_items = $stmt_items->fetchAll(PDO::FETCH_ASSOC);
+            if (empty($discount_items)) {
+                throw new InvalidArgumentException('This order has no items to discount.');
+            }
+
+            $updated_items = [];
+            $item_discount_total = 0.0;
+            foreach ($discount_items as $item) {
+                $item_id = (int)$item['id'];
+                $raw_percent = array_key_exists($item_id, $submittedDiscounts)
+                    ? trim((string)$submittedDiscounts[$item_id])
+                    : (string)($item['discount_percent'] ?? 0);
+                if ($raw_percent === '') {
+                    $raw_percent = '0';
+                }
+                if (!is_numeric($raw_percent) || !is_finite((float)$raw_percent)
+                    || (float)$raw_percent < 0 || (float)$raw_percent > 100) {
+                    throw new InvalidArgumentException('Each item discount must be between 0 and 100%.');
+                }
+
+                $discount_percent = (float)$raw_percent;
+                $quantity = max(1, (int)$item['quantity']);
+                $base_total = round(max(0.0, (float)$item['price']) * $quantity, 2);
+                $discount_amount = calculate_item_discount_amount($base_total, $discount_percent);
+                $item['discount'] = $discount_amount;
+                $item['discount_percent'] = $discount_percent;
+                $item['total_price'] = max(0.0, round($base_total - $discount_amount, 2));
+                $updated_items[] = $item;
+                $item_discount_total += $discount_amount;
+            }
+
+            $updated_items = get_items_with_category_gst_treatment($updated_items);
+            $order_totals = calculate_items_gst(
+                $updated_items,
+                (float)($discount_order['discount'] ?? 0),
+                (float)($discount_order['delivery_fee'] ?? 0)
+            );
+
+            $stmt_update_item = $db->prepare("
+                UPDATE order_items
+                SET discount = ?, discount_percent = ?, total_price = ?,
+                    taxable_amount = ?, gst_amount = ?, cgst_amount = ?, sgst_amount = ?
+                WHERE id = ? AND order_id = ?
+            ");
+            foreach ($order_totals['items'] as $item) {
+                $stmt_update_item->execute([
+                    $item['discount'],
+                    $item['discount_percent'],
+                    $item['total_price'],
+                    $item['taxable_amount'],
+                    $item['gst_amount'],
+                    $item['cgst_amount'],
+                    $item['sgst_amount'],
+                    $item['id'],
+                    $order_id
+                ]);
+            }
+
+            $stmt_update_order = $db->prepare("
+                UPDATE orders
+                SET subtotal = ?, total_gst = ?, total_cgst = ?, total_sgst = ?, grand_total = ?
+                WHERE id = ?
+            ");
+            $stmt_update_order->execute([
+                $order_totals['subtotal'],
+                $order_totals['total_gst'],
+                $order_totals['cgst'],
+                $order_totals['sgst'],
+                $order_totals['grand_total'],
+                $order_id
+            ]);
+
+            $db->commit();
+            set_flash('success', 'Item discounts saved. Total item discount: ' . format_price($item_discount_total) . '.');
+        } catch (InvalidArgumentException $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            set_flash('error', $e->getMessage());
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log("Failed to save item discounts for Order #{$order_id}: " . $e->getMessage());
+            set_flash('error', 'Could not save item discounts. Please try again.');
+        }
+
+        header("Location: orders.php?view=" . $order_id);
+        exit();
     } elseif ($_POST['action'] === 'update_transport') {
         $order_id = (int)$_POST['order_id'];
         $transport_from = sanitize($_POST['transport_from'] ?? '');
@@ -571,18 +682,26 @@ if (!empty($orders)) {
 
         <!-- 3. Itemized Order Breakdown Table -->
         <h5 class="fw-bold text-navy mb-3"><i class="bi bi-list-check text-gold me-1"></i> Order Items Breakdown</h5>
-        <div class="table-responsive">
-          <table class="table table-bordered align-middle mb-4">
+        <form id="itemDiscountForm" method="POST" action="orders.php?view=<?php echo $single_order['id']; ?>" class="no-print d-flex justify-content-end mb-2">
+          <input type="hidden" name="action" value="save_item_discounts">
+          <input type="hidden" name="order_id" value="<?php echo (int)$single_order['id']; ?>">
+          <button type="submit" class="btn btn-outline-primary btn-sm fw-bold">
+            <i class="bi bi-percent me-1"></i> Save Item Discounts
+          </button>
+        </form>
+        <div class="table-responsive invoice-items-wrapper">
+          <table class="table table-bordered align-middle mb-4" style="width: 100%; table-layout: fixed; font-size: 0.76rem;">
             <thead class="table-light">
               <tr class="small text-muted">
-                <th style="width: 35px;" class="text-center">#</th>
-                <th>Notebook &amp; Variety</th>
-                <th class="text-center" style="width: 105px;">HSN-PRODUCT-CODE</th>
-                <th class="text-center" style="width: 75px;">Qty</th>
-                <th class="text-center" style="width: 100px;">Total Pieces</th>
-                <th class="text-end" style="width: 105px;">Single Piece Rate</th>
-                <th class="text-end" style="width: 100px;">Price</th>
-                <th class="text-end" style="width: 100px;">Total</th>
+                <th style="width: 4%;" class="text-center">#</th>
+                <th style="width: 24%;">Notebook &amp; Variety</th>
+                <th class="text-center" style="width: 12%;">HSN-PRODUCT-CODE</th>
+                <th class="text-center" style="width: 6%;">Qty</th>
+                <th class="text-center" style="width: 10%;">Total Pieces</th>
+                <th class="text-end" style="width: 13%;">Single Piece Rate</th>
+                <th class="text-end" style="width: 9%;">Price</th>
+                <th class="text-end" style="width: 13%;">Discount</th>
+                <th class="text-end" style="width: 9%;">Total</th>
               </tr>
             </thead>
             <tbody>
@@ -595,7 +714,14 @@ if (!empty($orders)) {
                 $qty = (int)$itm['quantity'];
                 $ppb = !empty($itm['pieces_per_bundle']) ? (int)$itm['pieces_per_bundle'] : get_product_pieces_per_bundle($itm['product_id'], $itm['ruling_type'] ?? '', null);
                 $totalPieces = !empty($itm['total_pieces']) ? (int)$itm['total_pieces'] : ($isBundle ? ($qty * $ppb) : $qty);
-                $singlePiecePrice = (float)$itm['price'] / ($isBundle ? max(1, $ppb) : 1);
+                $itemDiscountPercent = max(0.0, (float)($itm['discount_percent'] ?? 0));
+                $itemBaseTotal = max(0.0, (float)$itm['price']) * max(1, $qty);
+                $itemDiscount = min($itemBaseTotal, max(0.0, (float)($itm['discount'] ?? 0)));
+                $discountedUnitPrice = max(0.0, round($itemBaseTotal - $itemDiscount, 2) / max(1, $qty));
+                $singlePiecePrice = $discountedUnitPrice / ($isBundle ? max(1, $ppb) : 1);
+                $discountDisplay = $itemDiscount > 0
+                    ? (($itemDiscountPercent > 0 ? format_discount_percentage($itemDiscountPercent) . '% / ' : '') . format_price($itemDiscount))
+                    : '-';
               ?>
                 <tr>
                   <td class="text-center small text-muted"><?php echo $sn++; ?></td>
@@ -616,7 +742,11 @@ if (!empty($orders)) {
                     </span>
                   </td>
                   <td class="text-end fw-semibold text-success"><?php echo format_price($singlePiecePrice); ?></td>
-                  <td class="text-end"><?php echo format_price($itm['price']); ?></td>
+                  <td class="text-end"><?php echo format_price($discountedUnitPrice); ?></td>
+                  <td class="text-end">
+                    <div class="small fw-semibold" style="overflow-wrap: anywhere;"><?php echo htmlspecialchars($discountDisplay); ?></div>
+                    <input form="itemDiscountForm" type="number" name="item_discounts[<?php echo (int)$itm['id']; ?>]" min="0" max="100" step="0.01" value="<?php echo htmlspecialchars(format_discount_percentage($itemDiscountPercent)); ?>" class="form-control form-control-sm text-end no-print mt-1" aria-label="Discount percentage for <?php echo htmlspecialchars($itm['product_name']); ?>">
+                  </td>
                   <td class="text-end fw-bold text-navy"><?php echo format_price($itm['total_price']); ?></td>
                 </tr>
               <?php endforeach; ?>
@@ -624,31 +754,31 @@ if (!empty($orders)) {
             <tfoot>
               <?php $order_gst = get_order_gst_display_summary($single_order, $single_items); ?>
               <?php if ($order_gst['has_taxable_items']): ?>
-              <tr><td colspan="7" class="text-end fw-semibold">Taxable Amount:</td><td class="text-end fw-semibold"><?php echo format_price($order_gst['taxable_amount']); ?></td></tr>
+              <tr><td colspan="8" class="text-end fw-semibold">Taxable Amount:</td><td class="text-end fw-semibold"><?php echo format_price($order_gst['taxable_amount']); ?></td></tr>
               <?php endif; ?>
               <?php if ($single_order['discount'] > 0): ?>
-                <tr><td colspan="7" class="text-end text-success">Discount:</td><td class="text-end text-success">-<?php echo format_price($single_order['discount']); ?></td></tr>
+                <tr><td colspan="8" class="text-end text-success">Discount:</td><td class="text-end text-success">-<?php echo format_price($single_order['discount']); ?></td></tr>
               <?php endif; ?>
               <?php if ($order_gst['has_taxable_items']): ?>
               <?php if (!empty($order_gst['has_multiple_rates'])): ?>
                 <?php foreach ($order_gst['rates_breakdown'] as $r): ?>
                   <tr>
-                    <td colspan="7" class="text-end text-muted small"><?php echo htmlspecialchars($r['rate_label']); ?>:</td>
+                    <td colspan="8" class="text-end text-muted small"><?php echo htmlspecialchars($r['rate_label']); ?>:</td>
                     <td class="text-end text-muted small"><?php echo format_price($r['gst_amount']); ?></td>
                   </tr>
                 <?php endforeach; ?>
-                <tr><td colspan="7" class="text-end fw-semibold text-navy small">Total GST:</td><td class="text-end fw-semibold text-navy small"><?php echo format_price($order_gst['total_gst']); ?></td></tr>
+                <tr><td colspan="8" class="text-end fw-semibold text-navy small">Total GST:</td><td class="text-end fw-semibold text-navy small"><?php echo format_price($order_gst['total_gst']); ?></td></tr>
               <?php else: ?>
                 <?php $single_rate = !empty($order_gst['rates_breakdown']) ? reset($order_gst['rates_breakdown']) : null; ?>
-                <tr><td colspan="7" class="text-end text-muted small">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%):</td><td class="text-end text-muted small"><?php echo format_price($order_gst['cgst']); ?></td></tr>
-                <tr><td colspan="7" class="text-end text-muted small">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%):</td><td class="text-end text-muted small"><?php echo format_price($order_gst['sgst']); ?></td></tr>
-                <tr><td colspan="7" class="text-end fw-semibold text-navy small">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%):</td><td class="text-end fw-semibold text-navy small"><?php echo format_price($order_gst['total_gst']); ?></td></tr>
+                <tr><td colspan="8" class="text-end text-muted small">CGST (<?php echo $single_rate ? $single_rate['cgst_rate'] : 9; ?>%):</td><td class="text-end text-muted small"><?php echo format_price($order_gst['cgst']); ?></td></tr>
+                <tr><td colspan="8" class="text-end text-muted small">SGST (<?php echo $single_rate ? $single_rate['sgst_rate'] : 9; ?>%):</td><td class="text-end text-muted small"><?php echo format_price($order_gst['sgst']); ?></td></tr>
+                <tr><td colspan="8" class="text-end fw-semibold text-navy small">Total GST (<?php echo $single_rate ? $single_rate['rate'] : 18; ?>%):</td><td class="text-end fw-semibold text-navy small"><?php echo format_price($order_gst['total_gst']); ?></td></tr>
               <?php endif; ?>
               <?php endif; ?>
               <?php if ($single_order['delivery_fee'] > 0): ?>
-                <tr><td colspan="7" class="text-end">Delivery Fee:</td><td class="text-end"><?php echo format_price($single_order['delivery_fee']); ?></td></tr>
+                <tr><td colspan="8" class="text-end">Delivery Fee:</td><td class="text-end"><?php echo format_price($single_order['delivery_fee']); ?></td></tr>
               <?php endif; ?>
-              <tr class="fs-5 fw-bold"><td colspan="7" class="text-end text-navy">Grand Total:</td><td class="text-end text-gold"><?php echo format_price($order_gst['grand_total']); ?></td></tr>
+              <tr class="fs-5 fw-bold"><td colspan="8" class="text-end text-navy">Grand Total:</td><td class="text-end text-gold"><?php echo format_price($order_gst['grand_total']); ?></td></tr>
             </tfoot>
           </table>
         </div>
