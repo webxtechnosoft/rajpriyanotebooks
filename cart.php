@@ -5,41 +5,7 @@ $items = get_items_with_category_gst_treatment(get_cart_contents());
 $totals = calculate_cart_totals($items);
 $displayTotals = get_gst_display_summary($totals);
 $cartGrandTotal = (float)$totals['subtotal'];
-
-// Pre-calculate wholesale piece count and bundle/piece breakdown for Cart Summary
-$cart_total_pcs = 0;
-$total_bundles_count = 0;
-$total_pieces_count = 0;
-
-foreach ($items as $item) {
-    $vInfo = parse_variety_info($item['ruling_type'] ?? '', $item['pages'] ?? '');
-    $orderTypeDisplay = !empty($vInfo['order_type']) ? $vInfo['order_type'] : 'Single Piece';
-    $isBundle = (stripos($orderTypeDisplay, 'Bundle') !== false);
-    
-    $pcs_per_bundle = 1;
-    if ($isBundle) {
-        $pcs_per_bundle = get_product_pieces_per_bundle($item['id'], $item['ruling_type'] ?? '', $item);
-    }
-    
-    $qty = max(1, (int)$item['quantity']);
-    if ($isBundle) {
-        $cart_total_pcs += ($pcs_per_bundle * $qty);
-        $total_bundles_count += $qty;
-    } else {
-        $cart_total_pcs += $qty;
-        $total_pieces_count += $qty;
-    }
-}
-unset($item);
-
-// Summary label for items / bundles
-if ($total_bundles_count > 0 && $total_pieces_count > 0) {
-    $items_summary_text = $total_bundles_count . ' ' . ($total_bundles_count === 1 ? 'Bundle' : 'Bundles') . ', ' . $total_pieces_count . ' ' . ($total_pieces_count === 1 ? 'Piece' : 'Pieces');
-} elseif ($total_bundles_count > 0) {
-    $items_summary_text = $total_bundles_count . ' ' . ($total_bundles_count === 1 ? 'Bundle' : 'Bundles');
-} else {
-    $items_summary_text = $total_pieces_count . ' ' . ($total_pieces_count === 1 ? 'Piece' : 'Pieces');
-}
+$cartDisplaySummary = get_cart_display_summary($items);
 
 require_once __DIR__ . '/includes/header.php';
 ?>
@@ -273,7 +239,7 @@ require_once __DIR__ . '/includes/header.php';
             <i class="bi bi-cart3 text-gold me-2"></i>Cart Items (<?php echo count($items); ?>)
           </h5>
           <span class="badge bg-gold-subtle text-navy border border-warning-subtle fw-bold px-2.5 py-1 js-total-pcs-header-badge">
-            <i class="bi bi-stack me-1 text-gold"></i>Total <?php echo number_format($cart_total_pcs); ?> Physical Pieces
+            <i class="bi bi-stack me-1 text-gold"></i><span class="js-cart-total-display"><?php echo htmlspecialchars($cartDisplaySummary['cart_total_display_text']); ?></span>
           </span>
         </div>
 
@@ -282,6 +248,20 @@ require_once __DIR__ . '/includes/header.php';
           
           $orderTypeDisplay = !empty($vInfo['order_type']) ? $vInfo['order_type'] : 'Single Piece';
           $isBundle = (stripos($orderTypeDisplay, 'Bundle') !== false);
+          $stockUnit = normalize_stock_unit($item['stock_unit'] ?? 'Bundle');
+          $unitLabels = get_stock_unit_cart_labels($stockUnit);
+          $isStandardBundleUnit = $stockUnit === 'Bundle';
+          $orderUnit = $unitLabels['singular'];
+          $orderUnitPlural = $unitLabels['plural'];
+          $orderUnitAbbreviation = $unitLabels['abbreviation'];
+          $perBundleLabel = $isStandardBundleUnit ? 'Pieces per Bundle' : $orderUnitPlural . ' per Bundle';
+          $pageCountDisplay = !empty($vInfo['page_count']) ? $vInfo['page_count'] : ($item['pages'] . ' Pages');
+          if (!$isStandardBundleUnit) {
+            $pageCountDisplay = preg_replace('/\s+Pages?$/i', ' ' . $unitLabels['page_label'], $pageCountDisplay);
+          }
+          $orderTypeLabel = $isBundle
+            ? ($isStandardBundleUnit ? 'Bundle' : $orderUnit . ' Bundle')
+            : ($isStandardBundleUnit ? 'Single Piece' : 'Single ' . $orderUnit);
           
           // 1. Single Piece Seller Price (Retrieved cleanly from product data / database)
           $seller_piece_price = get_product_single_piece_price(
@@ -306,8 +286,8 @@ require_once __DIR__ . '/includes/header.php';
           // 3. Quantity (Number of Bundles or Pieces)
           $quantity = max(1, (int)($item['quantity'] ?? 1));
           
-          // 4. Total Physical Pieces
-          $total_pcs = $isBundle ? ($pcs_per_bundle * $quantity) : $quantity;
+          // 4. Total ordered units
+          $total_units = $isBundle ? ($pcs_per_bundle * $quantity) : $quantity;
           
           // 5. Wholesale / Pricing Calculations
           if ($isBundle) {
@@ -355,7 +335,7 @@ require_once __DIR__ . '/includes/header.php';
                   <!-- Product Meta Info (Pages & Size) -->
                   <div class="text-muted small mt-1 d-flex flex-wrap align-items-center gap-2">
                     <span class="fw-bold text-navy">
-                      <i class="bi bi-file-earmark-text text-gold me-1"></i><?php echo htmlspecialchars(!empty($vInfo['page_count']) ? $vInfo['page_count'] : ($item['pages'] . ' Pages')); ?>
+                      <i class="bi bi-file-earmark-text text-gold me-1"></i><?php echo htmlspecialchars($pageCountDisplay); ?>
                     </span>
                     <?php if (!empty($item['size'])): ?>
                       <span class="text-muted">&bull;</span>
@@ -374,11 +354,11 @@ require_once __DIR__ . '/includes/header.php';
                     </span>
                     <?php if ($isBundle): ?>
                       <span class="badge" style="background-color: #E0F2FE; color: #0369A1; border: 1px solid #38BDF8; font-weight: 700; font-size: 0.775rem; padding: 4px 9px;">
-                        <i class="bi bi-box-seam me-1"></i>Order Type: Bundle
+                        <i class="bi bi-box-seam me-1"></i>Order Type: <?php echo htmlspecialchars($orderTypeLabel); ?>
                       </span>
                     <?php else: ?>
                       <span class="badge" style="background-color: #ECFDF5; color: #065F46; border: 1px solid #34D399; font-weight: 700; font-size: 0.775rem; padding: 4px 9px;">
-                        <i class="bi bi-file-earmark me-1"></i>Order Type: Single Piece
+                        <i class="bi bi-file-earmark me-1"></i>Order Type: <?php echo htmlspecialchars($orderTypeLabel); ?>
                       </span>
                     <?php endif; ?>
                     <?php if (strcasecmp((string)($item['category_gst_treatment'] ?? 'Taxable'), 'Exempted') !== 0): ?>
@@ -400,22 +380,22 @@ require_once __DIR__ . '/includes/header.php';
             <div class="wholesale-pricing-grid">
               
               <?php if ($isBundle): ?>
-                <!-- 1. Seller Price (Per Piece) -->
+                <!-- 1. Seller Price per unit -->
                 <div class="pricing-metric-cell">
-                  <span class="metric-col-label">Seller Price (Per Piece)</span>
+                  <span class="metric-col-label">Seller Price (Per <?php echo htmlspecialchars($orderUnit); ?>)</span>
                   <span class="metric-col-val text-navy fw-bold">
                     <?php echo format_price($seller_piece_price); ?>
                   </span>
-                  <span class="metric-col-sub">Per Piece</span>
+                  <span class="metric-col-sub">Per <?php echo htmlspecialchars($orderUnit); ?></span>
                 </div>
 
-                <!-- 2. Pieces per Bundle -->
+                <!-- 2. Units per Bundle -->
                 <div class="pricing-metric-cell">
-                  <span class="metric-col-label">Pieces per Bundle</span>
+                  <span class="metric-col-label"><?php echo htmlspecialchars($perBundleLabel); ?></span>
                   <span class="metric-col-val text-navy">
-                    <?php echo number_format($pcs_per_bundle); ?> PCS
+                    <?php echo number_format($pcs_per_bundle); ?> <?php echo htmlspecialchars($orderUnitAbbreviation); ?>
                   </span>
-                  <span class="metric-col-sub">Pack Size</span>
+                  <span class="metric-col-sub"><?php echo $isStandardBundleUnit ? 'Pack Size' : 'Stock Unit Count'; ?></span>
                 </div>
 
                 <!-- 3. Bundle Quantity -->
@@ -433,15 +413,15 @@ require_once __DIR__ . '/includes/header.php';
                   <span class="metric-col-sub">[-] Bundles [+]</span>
                 </div>
 
-                <!-- 4. Total Pieces -->
+                <!-- 4. Total Units -->
                 <div class="pricing-metric-cell">
-                  <span class="metric-col-label">Total Pieces</span>
+                  <span class="metric-col-label">Total <?php echo htmlspecialchars($orderUnitPlural); ?></span>
                   <span class="metric-col-val text-primary fw-extrabold">
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
-                      <?php echo number_format($total_pcs); ?> PCS
+                      <?php echo number_format($total_units); ?> <?php echo htmlspecialchars($orderUnitAbbreviation); ?>
                     </span>
                   </span>
-                  <span class="metric-col-sub">Physical Pieces</span>
+                  <span class="metric-col-sub"><?php echo $isStandardBundleUnit ? 'Physical Pieces' : 'Total ' . htmlspecialchars($orderUnitPlural); ?></span>
                 </div>
 
                 <!-- 5. Total Price -->
@@ -454,27 +434,27 @@ require_once __DIR__ . '/includes/header.php';
                 </div>
 
               <?php else: ?>
-                <!-- 1. Seller Price per Piece -->
+                <!-- 1. Seller Price per unit -->
                 <div class="pricing-metric-cell">
-                  <span class="metric-col-label">Seller Price (Per Piece)</span>
+                  <span class="metric-col-label">Seller Price (Per <?php echo htmlspecialchars($orderUnit); ?>)</span>
                   <span class="metric-col-val text-navy fw-bold">
                     <?php echo format_price($seller_piece_price); ?>
                   </span>
-                  <span class="metric-col-sub">Per Piece</span>
+                  <span class="metric-col-sub">Per <?php echo htmlspecialchars($orderUnit); ?></span>
                 </div>
 
-                <!-- 2. Single Piece Price -->
+                <!-- 2. Single-unit Price -->
                 <div class="pricing-metric-cell">
-                  <span class="metric-col-label">Single Piece Price</span>
+                  <span class="metric-col-label">Single <?php echo htmlspecialchars($orderUnit); ?> Price</span>
                   <span class="metric-col-val text-success fw-bold">
                     <?php echo format_price($seller_piece_price); ?>
                   </span>
                   <span class="metric-col-sub">Unit Price</span>
                 </div>
 
-                <!-- 3. Piece Quantity -->
+                <!-- 3. Unit Quantity -->
                 <div class="pricing-metric-cell">
-                  <span class="metric-col-label">Piece Quantity</span>
+                  <span class="metric-col-label"><?php echo htmlspecialchars($orderUnit); ?> Quantity</span>
                   <form action="cart-action.php" method="POST" class="m-0 d-inline-block">
                     <input type="hidden" name="action" value="update">
                     <input type="hidden" name="item_id" value="<?php echo $item['item_id']; ?>">
@@ -484,18 +464,18 @@ require_once __DIR__ . '/includes/header.php';
                       <button type="button" class="btn cart-qty-btn rounded-end" title="Increase" onclick="let input=this.previousElementSibling; let cur=parseInt(input.value)||1; let max=parseInt(input.max)||99999; if(cur<max){ input.value=cur+1; this.form.submit(); }">+</button>
                     </div>
                   </form>
-                  <span class="metric-col-sub">[-] Pieces [+]</span>
+                  <span class="metric-col-sub">[-] <?php echo htmlspecialchars($orderUnitPlural); ?> [+]</span>
                 </div>
 
-                <!-- 4. Total Pieces -->
+                <!-- 4. Total Units -->
                 <div class="pricing-metric-cell">
-                  <span class="metric-col-label">Total Pieces</span>
+                  <span class="metric-col-label">Total <?php echo htmlspecialchars($orderUnitPlural); ?></span>
                   <span class="metric-col-val text-primary fw-extrabold">
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
-                      <?php echo number_format($total_pcs); ?> PCS
+                      <?php echo number_format($total_units); ?> <?php echo htmlspecialchars($orderUnitAbbreviation); ?>
                     </span>
                   </span>
-                  <span class="metric-col-sub">Physical Pieces</span>
+                  <span class="metric-col-sub"><?php echo $isStandardBundleUnit ? 'Physical Pieces' : 'Total ' . htmlspecialchars($orderUnitPlural); ?></span>
                 </div>
 
                 <!-- 5. Total Price -->
@@ -517,9 +497,9 @@ require_once __DIR__ . '/includes/header.php';
                   <i class="bi bi-calculator text-gold me-1"></i>Calculation:
                 </span>
                 <?php if ($isBundle): ?>
-                  <span class="calc-pill"><?php echo format_price($seller_piece_price); ?> / Piece</span>
+                  <span class="calc-pill"><?php echo format_price($seller_piece_price); ?> / <?php echo htmlspecialchars($orderUnit); ?></span>
                   <span class="calc-operator">&times;</span>
-                  <span class="calc-pill"><?php echo number_format($pcs_per_bundle); ?> PCS/Bundle</span>
+                  <span class="calc-pill"><?php echo number_format($pcs_per_bundle); ?> <?php echo htmlspecialchars($orderUnitPlural); ?>/Bundle</span>
                   <?php if ($quantity > 1): ?>
                     <span class="calc-operator">&times;</span>
                     <span class="calc-pill"><?php echo $quantity; ?> Bundles</span>
@@ -529,9 +509,9 @@ require_once __DIR__ . '/includes/header.php';
                     <strong><?php echo format_price($item_total); ?> Total</strong>
                   </span>
                 <?php else: ?>
-                  <span class="calc-pill"><?php echo format_price($seller_piece_price); ?> / Piece</span>
+                  <span class="calc-pill"><?php echo format_price($seller_piece_price); ?> / <?php echo htmlspecialchars($orderUnit); ?></span>
                   <span class="calc-operator">&times;</span>
-                  <span class="calc-pill"><?php echo $quantity; ?> <?php echo $quantity === 1 ? 'Piece' : 'Pieces'; ?></span>
+                  <span class="calc-pill"><?php echo $quantity; ?> <?php echo htmlspecialchars($quantity === 1 ? $orderUnit : $orderUnitPlural); ?></span>
                   <span class="calc-operator">=</span>
                   <span class="calc-pill text-primary" style="background: #EFF6FF; border-color: #BFDBFE;">
                     <strong><?php echo format_price($item_total); ?> Total</strong>
@@ -564,15 +544,15 @@ require_once __DIR__ . '/includes/header.php';
             </span>
           </div>
 
-          <!-- Total Items & Total PCS Metric Box -->
+          <!-- Total Items & unit quantity Metric Box -->
           <div class="summary-stat-box mb-3">
             <div class="d-flex justify-content-between align-items-center mb-2">
               <span class="text-secondary small fw-semibold"><i class="bi bi-boxes text-navy me-1.5"></i>Total Items:</span>
-              <strong class="text-navy js-summary-total-items"><?php echo htmlspecialchars($items_summary_text); ?></strong>
+              <strong class="text-navy js-summary-total-items"><?php echo htmlspecialchars($cartDisplaySummary['items_summary_text']); ?></strong>
             </div>
             <div class="d-flex justify-content-between align-items-center pt-2 border-top border-light-subtle">
-              <span class="text-secondary small fw-semibold"><i class="bi bi-stack text-gold me-1.5"></i>Total PCS:</span>
-              <span class="badge bg-navy text-white fw-bold px-2.5 py-1 fs-6 js-summary-total-pcs"><?php echo number_format($cart_total_pcs); ?> PCS</span>
+              <span class="text-secondary small fw-semibold"><i class="bi bi-stack text-gold me-1.5"></i><span class="js-summary-total-label"><?php echo htmlspecialchars($cartDisplaySummary['cart_total_summary_label']); ?>:</span></span>
+              <span class="badge bg-navy text-white fw-bold px-2.5 py-1 fs-6 js-summary-total-pcs"><?php echo htmlspecialchars($cartDisplaySummary['cart_total_summary_text']); ?></span>
             </div>
           </div>
 
@@ -760,10 +740,10 @@ function removeCartItemImmediately(event, btn, itemId) {
         heading.innerHTML = '<i class="bi bi-cart3 text-gold me-2"></i>Cart Items (' + data.items_count + ')';
       }
 
-      // 2. Update Header Total Physical Pieces Badge
-      const headerPcsBadge = document.querySelector('.js-total-pcs-header-badge');
-      if (headerPcsBadge) {
-        headerPcsBadge.innerHTML = '<i class="bi bi-stack me-1 text-gold"></i>Total ' + Number(data.cart_total_pcs).toLocaleString() + ' Physical Pieces';
+      // 2. Update Header Total Units Badge
+      const headerTotalDisplay = document.querySelector('.js-cart-total-display');
+      if (headerTotalDisplay && data.cart_total_display_text) {
+        headerTotalDisplay.textContent = data.cart_total_display_text;
       }
 
       // 3. Update navbar cart badge counter
@@ -772,14 +752,18 @@ function removeCartItemImmediately(event, btn, itemId) {
         el.textContent = data.cart_count;
       });
 
-      // 4. Update Summary Total Items & Total PCS
+      // 4. Update Summary Total Items & Units
       const sumItems = document.querySelector('.js-summary-total-items');
       if (sumItems) {
         sumItems.textContent = data.items_summary_text;
       }
+      const sumLabel = document.querySelector('.js-summary-total-label');
+      if (sumLabel && data.cart_total_summary_label) {
+        sumLabel.textContent = data.cart_total_summary_label + ':';
+      }
       const sumPcs = document.querySelector('.js-summary-total-pcs');
-      if (sumPcs) {
-        sumPcs.textContent = Number(data.cart_total_pcs).toLocaleString() + ' PCS';
+      if (sumPcs && data.cart_total_summary_text) {
+        sumPcs.textContent = data.cart_total_summary_text;
       }
 
       // 5. Update taxable amount and GST visibility

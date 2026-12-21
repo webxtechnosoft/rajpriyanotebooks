@@ -585,12 +585,20 @@ require_once __DIR__ . '/includes/header.php';
               $effective_price = isset($item['effective_price']) ? (float)$item['effective_price'] : (!empty($item['cart_unit_price']) ? (float)$item['cart_unit_price'] : (float)($item['price'] ?? 0));
               $vInfo = parse_variety_info($item['ruling_type'] ?? '', $item['pages'] ?? '');
               $isBundle = (stripos($vInfo['order_type'] ?? '', 'Bundle') !== false);
+              $stockUnit = normalize_stock_unit($item['stock_unit'] ?? 'Bundle');
+              $unitLabels = get_stock_unit_cart_labels($stockUnit);
+              $isStandardBundleUnit = $stockUnit === 'Bundle';
               $qty = (int)$item['quantity'];
-              $unit_label = $isBundle ? ($qty === 1 ? 'Bundle' : 'Bundles') : ($qty === 1 ? 'Piece' : 'Pieces');
+              $unit_label = $isBundle ? ($qty === 1 ? 'Bundle' : 'Bundles') : ($qty === 1 ? $unitLabels['singular'] : $unitLabels['plural']);
               $itemCode = !empty($item['product_code']) ? $item['product_code'] : get_variant_product_code($item['id'], $item['ruling_type'] ?? '', $item['pages'] ?? null);
               $ppb = !empty($item['pieces_per_bundle']) && (int)$item['pieces_per_bundle'] > 0 ? (int)$item['pieces_per_bundle'] : get_product_pieces_per_bundle($item['id'], $item['ruling_type'] ?? '', $item);
               if (!$isBundle) $ppb = 1;
-              $totalPcs = $isBundle ? ($ppb * $qty) : $qty;
+              $totalUnits = $isBundle ? ($ppb * $qty) : $qty;
+              $pageCountDisplay = !empty($vInfo['page_count']) ? $vInfo['page_count'] : ($item['pages'] . ' Pages');
+              if (!$isStandardBundleUnit) {
+                $pageCountDisplay = preg_replace('/\s+Pages?$/i', ' ' . $unitLabels['page_label'], $pageCountDisplay);
+              }
+              $bundleUnitDisplay = $isStandardBundleUnit ? 'Pcs/Bdl' : $unitLabels['plural'] . '/Bdl';
             ?>
               <div class="d-flex align-items-start justify-content-between mb-2 pb-2 border-bottom gap-2">
                 <div class="d-flex align-items-start gap-2" style="min-width: 0; flex: 1;">
@@ -603,17 +611,17 @@ require_once __DIR__ . '/includes/header.php';
                       <?php endif; ?>
                     </div>
                     <small class="text-secondary d-block" style="font-size: 0.75rem;">
-                      <span class="fw-semibold text-navy"><?php echo htmlspecialchars(!empty($vInfo['page_count']) ? $vInfo['page_count'] : ($item['pages'] . ' Pages')); ?></span>
+                      <span class="fw-semibold text-navy"><?php echo htmlspecialchars($pageCountDisplay); ?></span>
                       &bull; <span class="badge bg-gold-subtle text-navy border border-warning-subtle fw-bold px-1.5 py-0.5" style="font-size: 0.7rem;">Variety: <?php echo htmlspecialchars($vInfo['variety']); ?></span>
                       <?php if ($isBundle): ?>
-                        &bull; <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-1.5 py-0.5" style="font-size: 0.7rem;"><?php echo $ppb; ?> Pcs/Bdl</span>
+                        &bull; <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-1.5 py-0.5" style="font-size: 0.7rem;"><?php echo $ppb; ?> <?php echo htmlspecialchars($bundleUnitDisplay); ?></span>
                       <?php endif; ?>
                     </small>
                     <small class="text-muted d-block" style="font-size: 0.725rem;">
                       <?php if ($isBundle): ?>
-                        <strong><?php echo $qty; ?> <?php echo $unit_label; ?></strong> = <strong class="text-primary"><?php echo number_format($totalPcs); ?> Pieces</strong> &times; <?php echo format_price($effective_price); ?>/Bdl
+                        <strong><?php echo $qty; ?> <?php echo $unit_label; ?></strong> = <strong class="text-primary"><?php echo number_format($totalUnits); ?> <?php echo htmlspecialchars($unitLabels['plural']); ?></strong> &times; <?php echo format_price($effective_price); ?>/Bdl
                       <?php else: ?>
-                        Qty: <strong><?php echo $qty; ?> Pieces</strong> &times; <?php echo format_price($effective_price); ?>
+                        Qty: <strong><?php echo $qty; ?> <?php echo htmlspecialchars($qty === 1 ? $unitLabels['singular'] : $unitLabels['plural']); ?></strong> &times; <?php echo format_price($effective_price); ?>
                       <?php endif; ?>
                     </small>
                   </div>

@@ -258,35 +258,7 @@ if ($action === 'remove') {
         $displayTotals = get_gst_display_summary($totals);
         $cart_count = get_cart_count();
         $items = get_cart_contents();
-
-        $cart_total_pcs = 0;
-        $total_bundles_count = 0;
-        $total_pieces_count = 0;
-
-        foreach ($items as $item) {
-            $vInfo = parse_variety_info($item['ruling_type'] ?? '', $item['pages'] ?? '');
-            $isB = (stripos($vInfo['order_type'] ?? '', 'Bundle') !== false);
-            $ppb = 1;
-            if ($isB) {
-                $ppb = get_product_pieces_per_bundle($item['id'] ?? $item['product_id'] ?? 0, $item['ruling_type'] ?? '', $item);
-            }
-            $q = max(1, (int)$item['quantity']);
-            if ($isB) {
-                $cart_total_pcs += ($ppb * $q);
-                $total_bundles_count += $q;
-            } else {
-                $cart_total_pcs += $q;
-                $total_pieces_count += $q;
-            }
-        }
-
-        if ($total_bundles_count > 0 && $total_pieces_count > 0) {
-            $items_summary_text = $total_bundles_count . ' ' . ($total_bundles_count === 1 ? 'Bundle' : 'Bundles') . ', ' . $total_pieces_count . ' ' . ($total_pieces_count === 1 ? 'Piece' : 'Pieces');
-        } elseif ($total_bundles_count > 0) {
-            $items_summary_text = $total_bundles_count . ' ' . ($total_bundles_count === 1 ? 'Bundle' : 'Bundles');
-        } else {
-            $items_summary_text = $total_pieces_count . ' ' . ($total_pieces_count === 1 ? 'Piece' : 'Pieces');
-        }
+        $cartDisplaySummary = get_cart_display_summary($items);
 
         $rates_data = [];
         if (!empty($displayTotals['rates_breakdown'])) {
@@ -315,8 +287,11 @@ if ($action === 'remove') {
             'success' => true,
             'cart_count' => $cart_count,
             'items_count' => count($items),
-            'cart_total_pcs' => $cart_total_pcs,
-            'items_summary_text' => $items_summary_text,
+            'cart_total_pcs' => $cartDisplaySummary['cart_total_pcs'],
+            'cart_total_display_text' => $cartDisplaySummary['cart_total_display_text'],
+            'cart_total_summary_label' => $cartDisplaySummary['cart_total_summary_label'],
+            'cart_total_summary_text' => $cartDisplaySummary['cart_total_summary_text'],
+            'items_summary_text' => $cartDisplaySummary['items_summary_text'],
             'subtotal' => $totals['subtotal'],
             'subtotal_formatted' => format_price($totals['subtotal']),
             'taxable_amount' => $displayTotals['taxable_amount'],

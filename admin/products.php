@@ -1508,7 +1508,7 @@ require_once __DIR__ . '/includes/admin_header.php';
                 'Nos' => 'Nos Per Unit',
                 'Packs' => 'Pack Count',
                 'Kgs' => 'Kg Per Unit',
-                'Reams' => 'Bundle Per Ream'
+                'Reams' => 'Ream Per Bundle'
               ];
               $pageCountLabel = $pageCountLabels[$stockUnit] ?? $pageCountLabel;
             }
@@ -2934,7 +2934,7 @@ function getVariantUnitColumnLabels(stockUnit) {
     Bundle: {conversion: 'Nos Per Bundle', unitStock: 'Bundle Stock', loose: 'Loose Pieces', total: 'Total Pieces'},
     Packs: {conversion: 'Nos Per Pack', unitStock: 'Pack Stock', loose: 'Loose Pieces', total: 'Total Pieces'},
     Kgs: {conversion: 'Kg Per Unit', unitStock: 'Kg Stock', loose: 'Loose Pcs', total: 'Total Kg'},
-    Reams: {conversion: 'Bundle Per Ream', unitStock: 'Ream Stock', loose: 'Loose Sheets', total: 'Total Sheets'}
+    Reams: {conversion: 'Ream Per Bundle', unitStock: 'Ream Stock', loose: 'Loose Sheets', total: 'Total Sheets'}
   };
   return labels[stockUnit] || labels.Bundle;
 }

@@ -1821,6 +1821,7 @@ function get_cart_contents() {
     $items = $stmt->fetchAll();
 
     foreach ($items as &$item) {
+        $item['stock_unit'] = 'Bundle';
         $r_type = !empty($item['ruling_type']) ? $item['ruling_type'] : 'Unruled';
         $vInfo = parse_variety_info($r_type, $item['pages'] ?? '');
         $isBundle = (stripos($vInfo['order_type'] ?? '', 'Bundle') !== false);
@@ -1844,14 +1845,19 @@ function get_cart_contents() {
         }
         if (!empty($item['variant_id'])) {
             $variantGstStmt = getDB()->prepare("
-                SELECT gst_rate FROM product_variants
+                SELECT gst_rate, stock_unit FROM product_variants
                 WHERE product_id = ? AND id = ?
                 LIMIT 1
             ");
             $variantGstStmt->execute([(int)$item['id'], (int)$item['variant_id']]);
-            $variantGstRate = $variantGstStmt->fetchColumn();
-            if ($variantGstRate !== false && $variantGstRate !== null && $variantGstRate !== '') {
-                $item['gst_rate'] = (float)$variantGstRate;
+            $variantDetails = $variantGstStmt->fetch(PDO::FETCH_ASSOC);
+            if ($variantDetails) {
+                if ($variantDetails['gst_rate'] !== null && $variantDetails['gst_rate'] !== '') {
+                    $item['gst_rate'] = (float)$variantDetails['gst_rate'];
+                }
+                if (!empty($variantDetails['stock_unit'])) {
+                    $item['stock_unit'] = normalize_stock_unit($variantDetails['stock_unit']);
+                }
             }
         }
         $base_piece_price = get_product_single_piece_price($item, $r_type, (int)($item['variant_id'] ?? 0), $itemProductCode);
@@ -1891,6 +1897,104 @@ function get_cart_contents() {
     }
     unset($item);
     return $items;
+}
+
+function get_cart_display_summary($items) {
+    $cartTotalsByUnit = [
+        'Nos' => 0,
+        'Packs' => 0,
+        'Kgs' => 0,
+        'Reams' => 0,
+        'Bundle' => 0
+    ];
+    $totalBundlesCount = 0;
+    $totalSingleUnitsByUnit = [
+        'Nos' => 0,
+        'Packs' => 0,
+        'Kgs' => 0,
+        'Reams' => 0,
+        'Bundle' => 0
+    ];
+
+    foreach ($items as $item) {
+        $vInfo = parse_variety_info($item['ruling_type'] ?? '', $item['pages'] ?? '');
+        $isBundle = stripos($vInfo['order_type'] ?? '', 'Bundle') !== false;
+        $stockUnit = normalize_stock_unit($item['stock_unit'] ?? 'Bundle');
+        $quantity = max(1, (int)($item['quantity'] ?? 1));
+
+        if ($isBundle) {
+            $quantityPerBundle = max(1, (int)get_product_pieces_per_bundle(
+                $item['id'] ?? $item['product_id'] ?? 0,
+                $item['ruling_type'] ?? '',
+                $item,
+                (int)($item['variant_id'] ?? 0)
+            ));
+            $unitTotal = $quantityPerBundle * $quantity;
+            $totalBundlesCount += $quantity;
+        } else {
+            $unitTotal = $quantity;
+            $totalSingleUnitsByUnit[$stockUnit] += $quantity;
+        }
+
+        $cartTotalsByUnit[$stockUnit] += $unitTotal;
+    }
+
+    $itemSummaryParts = [];
+    if ($totalBundlesCount > 0) {
+        $itemSummaryParts[] = $totalBundlesCount . ' ' . ($totalBundlesCount === 1 ? 'Bundle' : 'Bundles');
+    }
+    foreach (['Nos', 'Packs', 'Kgs', 'Reams', 'Bundle'] as $stockUnit) {
+        $singleUnitCount = $totalSingleUnitsByUnit[$stockUnit];
+        if ($singleUnitCount > 0) {
+            $unitLabels = get_stock_unit_cart_labels($stockUnit);
+            $itemSummaryParts[] = $singleUnitCount . ' ' . ($singleUnitCount === 1 ? $unitLabels['singular'] : $unitLabels['plural']);
+        }
+    }
+
+    $unitSummaryParts = [];
+    $nonEmptyUnits = [];
+    foreach (['Nos', 'Packs', 'Kgs', 'Reams', 'Bundle'] as $stockUnit) {
+        $unitTotal = $cartTotalsByUnit[$stockUnit];
+        if ($unitTotal > 0) {
+            $unitLabels = get_stock_unit_cart_labels($stockUnit);
+            $unitSummaryParts[] = number_format($unitTotal) . ' ' . $unitLabels['total'];
+            $nonEmptyUnits[] = $stockUnit;
+        }
+    }
+
+    if (count($nonEmptyUnits) > 1) {
+        $totalLabel = 'Total Units';
+    } else {
+        $singleUnit = $nonEmptyUnits[0] ?? 'Bundle';
+        $totalLabel = get_stock_unit_cart_labels($singleUnit)['summary_label'];
+    }
+
+    $pieceTotal = $cartTotalsByUnit['Bundle'];
+    $displayText = $unitSummaryParts ? implode(', ', $unitSummaryParts) : '0 PCS';
+    if ($unitSummaryParts) {
+        $displayText = 'Total ' . $displayText;
+    }
+
+    return [
+        'cart_total_pcs' => $pieceTotal,
+        'cart_total_display_text' => $displayText,
+        'cart_total_summary_label' => $totalLabel,
+        'cart_total_summary_text' => implode(', ', $unitSummaryParts),
+        'items_summary_text' => implode(', ', $itemSummaryParts)
+    ];
+}
+
+function get_stock_unit_cart_labels($stockUnit) {
+    $labels = [
+        'Nos' => ['singular' => 'No', 'plural' => 'Nos', 'total' => 'Nos', 'summary_label' => 'Total Nos', 'page_label' => 'Nos Per Unit', 'abbreviation' => 'Nos'],
+        'Packs' => ['singular' => 'Pack', 'plural' => 'Packs', 'total' => 'Packs', 'summary_label' => 'Total Packs', 'page_label' => 'Pack Count', 'abbreviation' => 'Packs'],
+        'Kgs' => ['singular' => 'Kg', 'plural' => 'Kgs', 'total' => 'Kgs', 'summary_label' => 'Total Kgs', 'page_label' => 'Kg Per Unit', 'abbreviation' => 'Kgs'],
+        'Reams' => ['singular' => 'Ream', 'plural' => 'Reams', 'total' => 'Reams', 'summary_label' => 'Total Reams', 'page_label' => 'Ream Per Bundle', 'abbreviation' => 'Reams'],
+        'Bundle' => ['singular' => 'Piece', 'plural' => 'Pieces', 'total' => 'PCS', 'summary_label' => 'Total PCS', 'page_label' => 'Pages', 'abbreviation' => 'PCS']
+    ];
+
+    $stockUnit = normalize_stock_unit($stockUnit);
+    return $labels[$stockUnit];
 }
 
 
@@ -3026,7 +3130,7 @@ function render_product_card($item) {
         'Nos' => 'Nos Per Unit',
         'Packs' => 'Pack Count',
         'Kgs' => 'Kg Per Unit',
-        'Reams' => 'Bundle Per Ream'
+        'Reams' => 'Ream Per Bundle'
     ];
 
     foreach ($variants as $idx => $v) {
