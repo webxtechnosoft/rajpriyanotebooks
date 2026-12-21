@@ -92,15 +92,25 @@ if (!function_exists('get_product_wifi_qr_url')) {
 
 // Helper: Build Direct Text Payload for Mobile Phone QR Scanners
 if (!function_exists('get_bundle_qr_text_payload')) {
-    function get_bundle_qr_text_payload($product_name, $product_code, $bundle_id, $pages, $ruling, $bundle_qty) {
+    function get_bundle_qr_text_payload($product_name, $product_code, $bundle_id, $pages, $ruling, $bundle_qty, $page_label = 'Pages') {
         return "RAJ PRIYA NOTEBOOKS\n" .
                "Product: {$product_name}\n" .
                "HSN-PRODUCT-CODE: {$product_code}\n" .
                "Bundle ID: {$bundle_id}\n" .
-               "Pages: {$pages}\n" .
+               "{$page_label}: {$pages}\n" .
                "Ruling: {$ruling}\n" .
                "Bundle Qty: {$bundle_qty} NOS\n" .
                "Pack: 1 BDLS x {$bundle_qty} NOS";
+    }
+}
+
+if (!function_exists('format_bundle_label_page_count')) {
+    function format_bundle_label_page_count($pageCount, $stockUnit) {
+        $unitLabels = get_stock_unit_cart_labels($stockUnit);
+        if ($unitLabels['page_label'] === 'Pages') {
+            return $pageCount;
+        }
+        return preg_replace('/\s+Pages?$/i', ' ' . $unitLabels['page_label'], (string)$pageCount);
     }
 }
 
@@ -170,17 +180,21 @@ if ($order_id > 0) {
     if ($order_data) {
         if ($item_id > 0) {
             $stmtItm = $db->prepare("
-                SELECT oi.*, p.pages AS prod_pages, p.std_qty AS prod_std_qty, p.brand_name 
+                SELECT oi.*, p.pages AS prod_pages, p.std_qty AS prod_std_qty, p.brand_name,
+                       pv.stock_unit
                 FROM order_items oi 
                 LEFT JOIN products p ON oi.product_id = p.id 
+                LEFT JOIN product_variants pv ON pv.id = oi.variant_id AND pv.product_id = oi.product_id
                 WHERE oi.order_id = ? AND oi.id = ?
             ");
             $stmtItm->execute([$order_id, $item_id]);
         } else {
             $stmtItm = $db->prepare("
-                SELECT oi.*, p.pages AS prod_pages, p.std_qty AS prod_std_qty, p.brand_name 
+                SELECT oi.*, p.pages AS prod_pages, p.std_qty AS prod_std_qty, p.brand_name,
+                       pv.stock_unit
                 FROM order_items oi 
                 LEFT JOIN products p ON oi.product_id = p.id 
+                LEFT JOIN product_variants pv ON pv.id = oi.variant_id AND pv.product_id = oi.product_id
                 WHERE oi.order_id = ? 
                 ORDER BY oi.id ASC
             ");
@@ -204,6 +218,9 @@ if ($order_id > 0) {
             }
 
             $pPages = !empty($vInfo['page_count']) ? $vInfo['page_count'] : (!empty($it['prod_pages']) ? ($it['prod_pages'] . ' Pages') : '192 Pages');
+            $stockUnit = normalize_stock_unit($it['stock_unit'] ?? 'Bundle');
+            $unitLabels = get_stock_unit_cart_labels($stockUnit);
+            $pPages = format_bundle_label_page_count($pPages, $stockUnit);
             $pPagesClean = preg_replace('/[^0-9]/', '', (string)$pPages) ?: '192';
 
             $pVariety = !empty($vInfo['variety']) ? $vInfo['variety'] : 'Ruled';
@@ -233,7 +250,8 @@ if ($order_id > 0) {
                 'product_name' => $it['product_name'],
                 'product_code' => $cleanCode,
                 'raw_code' => $pCode,
-                'page_count' => is_numeric($pPagesClean) ? ($pPagesClean . ' Pages') : $pPages,
+                'page_count' => $pPages,
+                'page_count_label' => $unitLabels['page_label'],
                 'pages_clean' => $pPagesClean,
                 'variety' => $pVariety,
                 'variety_code' => $vCode,
@@ -460,7 +478,9 @@ if (empty($labels_to_print) && $order_id === 0) {
 
         $pPagesRaw = !empty($v['page_count']) ? $v['page_count'] : (!empty($v['prod_pages']) ? $v['prod_pages'] : '192');
         $cleanPages = preg_replace('/[^0-9]/', '', (string)$pPagesRaw) ?: '192';
-        $pPagesFmt = $cleanPages . ' Pages';
+        $stockUnit = normalize_stock_unit($v['stock_unit'] ?? 'Bundle');
+        $unitLabels = get_stock_unit_cart_labels($stockUnit);
+        $pPagesFmt = format_bundle_label_page_count($cleanPages . ' Pages', $stockUnit);
 
         $prodName = !empty($v['product_name']) ? $v['product_name'] : 'RAJPRIYA NOTEBOOK';
         $pCode = !empty($v['product_code']) ? $v['product_code'] : 'CODE MISSING';
@@ -482,6 +502,7 @@ if (empty($labels_to_print) && $order_id === 0) {
             'raw_code' => $pCode,
             'bundle_id' => $bundleId,
             'page_count' => $pPagesFmt,
+            'page_count_label' => $unitLabels['page_label'],
             'pages_clean' => $cleanPages,
             'variety' => $vDisplay,
             'variety_code' => $vCode,
@@ -1502,6 +1523,7 @@ if (empty($labels_to_print) && $order_id === 0) {
             $bundleQty = !empty($label['bundle_qty']) ? (int)$label['bundle_qty'] : 400;
             $bundleId = !empty($label['bundle_id']) ? $label['bundle_id'] : format_bundle_identifier($pCode, $bundleQty);
             $pPages = !empty($label['page_count']) ? $label['page_count'] : (!empty($label['pages_clean']) ? ($label['pages_clean'] . ' Pages') : '');
+            $pageCountLabel = !empty($label['page_count_label']) ? $label['page_count_label'] : 'Pages';
             $rulingDisplay = !empty($label['ruling_display']) ? $label['ruling_display'] : (!empty($label['variety']) ? $label['variety'] : 'RULED');
             $packString = !empty($label['pack_string']) ? $label['pack_string'] : ("1 BDLS \xc3\x97 {$bundleQty} NOS"); // 1 BDLS × 400 NOS
             $productTitle = !empty($label['product_title']) ? $label['product_title'] : format_bundle_label_product_title($pName, $label['pages_clean'] ?? $pPages, $label['variety'] ?? $rulingDisplay, $label['variety_code'] ?? '');
@@ -1516,7 +1538,7 @@ if (empty($labels_to_print) && $order_id === 0) {
             // QR Destinations
             $mobileWebUrl = get_product_deployed_qr_url($pCode, $bundleQty, $bundleId);
             $wifiWebUrl   = get_product_wifi_qr_url($pCode, $bundleQty, $bundleId);
-            $directText   = get_bundle_qr_text_payload($pName, $pCode, $bundleId, $pPages, $rulingDisplay, $bundleQty);
+            $directText   = get_bundle_qr_text_payload($pName, $pCode, $bundleId, $pPages, $rulingDisplay, $bundleQty, $pageCountLabel);
 
             if ($qr_mode === 'wifi') {
                 $activeQrPayload = $wifiWebUrl;
@@ -1601,7 +1623,7 @@ if (empty($labels_to_print) && $order_id === 0) {
                           <td class="bl-tbl-val"><?php echo htmlspecialchars($bundleId); ?></td>
                         </tr>
                         <tr>
-                          <td class="bl-tbl-lbl">Pages</td>
+                          <td class="bl-tbl-lbl"><?php echo htmlspecialchars($pageCountLabel); ?></td>
                           <td class="bl-tbl-val"><?php echo htmlspecialchars($pPages); ?></td>
                         </tr>
                         <tr>
