@@ -737,7 +737,9 @@ function selectCardPageCount(btn, pageLabel) {
 
         // 3. Update Title of Variety Drawer
         const pageTitleElem = card.querySelector('.js-card-active-page-title');
-        if (pageTitleElem) pageTitleElem.textContent = pageLabel;
+        if (pageTitleElem) pageTitleElem.textContent = pageData.display_label || pageLabel;
+        const pageSelectLabel = card.querySelector('.js-card-page-select-label');
+        if (pageSelectLabel) pageSelectLabel.textContent = `Select ${pageData.unit_label || 'Page Count'}:`;
 
         // 4. Render Variety Box Cards for this Page Count
         const boxesWrap = card.querySelector('.js-card-variety-boxes');

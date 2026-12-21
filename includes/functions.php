@@ -3022,12 +3022,20 @@ function render_product_card($item) {
     // Group variants by UNIQUE page count label
     $pageMap = [];
     $uniquePageCounts = [];
+    $unitLabelsByStockUnit = [
+        'Nos' => 'Nos Per Unit',
+        'Packs' => 'Pack Count',
+        'Kgs' => 'Kg Per Unit',
+        'Reams' => 'Bundle Per Ream'
+    ];
 
     foreach ($variants as $idx => $v) {
         $pLabel = format_variant_page_label($v);
         if (!isset($pageMap[$pLabel])) {
             $pageMap[$pLabel] = [
                 'label' => $pLabel,
+                'display_label' => $pLabel,
+                'unit_label' => null,
                 'default_variant_id' => $v['id'],
                 'varieties' => []
             ];
@@ -3049,13 +3057,22 @@ function render_product_card($item) {
         $variantRowsByLabel = [];
         $variantRowsStmt = getDB()->prepare("
             SELECT id, product_code, variety, variety_display, bundle_qty, bundle_stock, stock,
-                   mrp, price, sale_price, gst_rate
+                   mrp, price, sale_price, gst_rate, stock_unit
             FROM product_variants
             WHERE product_id = ?
             ORDER BY id
         ");
         $variantRowsStmt->execute([(int)$v['id']]);
-        foreach ($variantRowsStmt->fetchAll(PDO::FETCH_ASSOC) as $variantRow) {
+        $variantRows = $variantRowsStmt->fetchAll(PDO::FETCH_ASSOC);
+        $stockUnit = normalize_stock_unit($variantRows[0]['stock_unit'] ?? 'Bundle');
+        if ($pageMap[$pLabel]['unit_label'] === null) {
+            $unitLabel = $unitLabelsByStockUnit[$stockUnit] ?? 'Page Count';
+            $pageMap[$pLabel]['unit_label'] = $unitLabel;
+            if ($unitLabel !== 'Page Count' && preg_match('/^(\d+)\s+Pages$/i', $pLabel, $pageMatch)) {
+                $pageMap[$pLabel]['display_label'] = $pageMatch[1] . ' ' . $unitLabel;
+            }
+        }
+        foreach ($variantRows as $variantRow) {
             $variantLabel = trim((string)($variantRow['variety_display'] ?: $variantRow['variety']));
             $variantIdsByLabel[strtolower($variantLabel)] = (int)$variantRow['id'];
             $variantIdsByLabel[strtolower((string)$variantRow['variety'])] = (int)$variantRow['id'];
@@ -3221,7 +3238,7 @@ function render_product_card($item) {
           <!-- 5. Variety / Size Selection -->
           <div class="product-variety-section mb-3">
             <div class="product-variety-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-              <span class="small fw-bold text-navy" style="font-size: 0.775rem;">Select Page Count:</span>
+              <span class="small fw-bold text-navy js-card-page-select-label" style="font-size: 0.775rem;">Select <?php echo htmlspecialchars($pageMap[$activePageLabel]['unit_label'] ?? 'Page Count'); ?>:</span>
               <div class="d-flex align-items-center gap-1.5 flex-wrap">
                 <span class="badge js-product-gsm-badge">GSM: <?php echo htmlspecialchars($activeGsm); ?> GSM</span>
                 <span class="badge js-product-size-badge"><?php echo htmlspecialchars($sizeVal); ?></span>
@@ -3236,7 +3253,7 @@ function render_product_card($item) {
                           class="btn btn-sm variety-chip-btn js-card-variety-btn <?php echo $pLabel === $activePageLabel ? 'btn-navy text-white fw-bold active' : 'btn-outline-secondary'; ?>" 
                           data-page-label="<?php echo htmlspecialchars($pLabel); ?>"
                           onclick="selectCardPageCount(this, '<?php echo htmlspecialchars(addslashes($pLabel)); ?>')">
-                    <?php echo htmlspecialchars($pLabel); ?>
+                    <?php echo htmlspecialchars($pageMap[$pLabel]['display_label'] ?? $pLabel); ?>
                   </button>
                 <?php endforeach; ?>
               </div>
@@ -3246,7 +3263,7 @@ function render_product_card($item) {
             <?php if (!empty($activeVarieties)): ?>
             <div class="product-varieties-drawer mt-2 p-2.5 bg-light rounded-3 border border-light-subtle js-card-varieties-drawer">
               <div class="small fw-bold text-navy mb-1.5 d-flex align-items-center justify-content-between" style="font-size: 0.725rem;">
-                <span><i class="bi bi-journals text-gold me-1"></i>Available Varieties for <strong class="text-navy js-card-active-page-title"><?php echo htmlspecialchars($activePageLabel); ?></strong>:</span>
+                <span><i class="bi bi-journals text-gold me-1"></i>Available Varieties for <strong class="text-navy js-card-active-page-title"><?php echo htmlspecialchars($pageMap[$activePageLabel]['display_label'] ?? $activePageLabel); ?></strong>:</span>
               </div>
               <div class="d-flex flex-wrap gap-2 js-card-variety-boxes">
                 <?php 

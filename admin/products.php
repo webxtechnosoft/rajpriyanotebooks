@@ -1499,6 +1499,20 @@ require_once __DIR__ . '/includes/admin_header.php';
           </tr>
         <?php else: ?>
         <?php foreach ($products as $prod): ?>
+          <?php
+            $unitStockRows = $variantStockByProduct[(int)$prod['id']] ?? [];
+            $pageCountLabel = 'Pages';
+            if (count($unitStockRows) === 1) {
+              $stockUnit = normalize_stock_unit($unitStockRows[0]['stock_unit'] ?? 'Bundle');
+              $pageCountLabels = [
+                'Nos' => 'Nos Per Unit',
+                'Packs' => 'Pack Count',
+                'Kgs' => 'Kg Per Unit',
+                'Reams' => 'Bundle Per Ream'
+              ];
+              $pageCountLabel = $pageCountLabels[$stockUnit] ?? $pageCountLabel;
+            }
+          ?>
           <tr data-product-id="<?php echo (int)$prod['id']; ?>">
             <td class="text-center">
               <input type="checkbox" class="form-check-input js-product-select" value="<?php echo (int)$prod['id']; ?>" aria-label="Select <?php echo htmlspecialchars($prod['name']); ?>">
@@ -1521,7 +1535,7 @@ require_once __DIR__ . '/includes/admin_header.php';
                     <span class="badge bg-cream-gold rounded-1 me-1"><?php echo htmlspecialchars($prod['brand_name']); ?></span>
                   <?php endif; ?>
                   <span>
-                    <?php if (!empty($prod['pages'])): ?><?php echo htmlspecialchars($prod['pages']); ?> Pages<?php endif; ?>
+                    <?php if (!empty($prod['pages'])): ?><?php echo htmlspecialchars($prod['pages']); ?> <?php echo htmlspecialchars($pageCountLabel); ?><?php endif; ?>
                     <?php if (!empty($prod['pages']) && !empty($prod['size'])): ?> | <?php endif; ?>
                     <?php if (!empty($prod['size'])): ?><?php echo htmlspecialchars($prod['size']); ?><?php endif; ?>
                   </span>
@@ -1568,7 +1582,6 @@ require_once __DIR__ . '/includes/admin_header.php';
 
             <!-- Stock -->
             <td class="text-nowrap">
-              <?php $unitStockRows = $variantStockByProduct[(int)$prod['id']] ?? []; ?>
               <?php if (!empty($unitStockRows)): ?>
                 <?php foreach ($unitStockRows as $unitStockRow): ?>
                   <?php $unitName = normalize_stock_unit($unitStockRow['stock_unit'] ?? 'Bundle'); ?>
@@ -2921,7 +2934,7 @@ function getVariantUnitColumnLabels(stockUnit) {
     Bundle: {conversion: 'Nos Per Bundle', unitStock: 'Bundle Stock', loose: 'Loose Pieces', total: 'Total Pieces'},
     Packs: {conversion: 'Nos Per Pack', unitStock: 'Pack Stock', loose: 'Loose Pieces', total: 'Total Pieces'},
     Kgs: {conversion: 'Kg Per Unit', unitStock: 'Kg Stock', loose: 'Loose Pcs', total: 'Total Kg'},
-    Reams: {conversion: 'Sheets Per Ream', unitStock: 'Ream Stock', loose: 'Loose Sheets', total: 'Total Sheets'}
+    Reams: {conversion: 'Bundle Per Ream', unitStock: 'Ream Stock', loose: 'Loose Sheets', total: 'Total Sheets'}
   };
   return labels[stockUnit] || labels.Bundle;
 }
