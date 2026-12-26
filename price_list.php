@@ -106,6 +106,19 @@ $makePriceRow = static function ($product, $variety, $variant = null, $priceType
     ];
 };
 
+$formatStdQtyDisplay = static function ($stockUnit, $stdQty) {
+    if ($stockUnit === 'Nos') {
+        return '—';
+    }
+
+    $unitName = $stockUnit === 'Bundle'
+        ? 'Bundle'
+        : get_stock_unit_cart_labels($stockUnit)['singular'];
+    $quantity = rtrim(rtrim(number_format((float)$stdQty, 3, '.', ''), '0'), '.');
+
+    return $quantity . ' per ' . $unitName;
+};
+
 $rows = [];
 foreach ($products as $product) {
     $variants = $variantsByProduct[(int)$product['id']] ?? [];
@@ -208,9 +221,7 @@ if ($download) {
 
         $varietyDisplay = (string)$entry['variety_display'];
         $stdQty = max(0.001, (float)$entry['std_qty']);
-        $stdQtyDisplay = $stockUnit === 'Nos'
-            ? '—'
-            : rtrim(rtrim(number_format($stdQty, 3, '.', ''), '0'), '.') . ' ' . $stockUnit;
+        $stdQtyDisplay = $formatStdQtyDisplay($stockUnit, $stdQty);
         $mrpHtml = $entry['mrp'] !== null
             ? format_price($entry['mrp'])
             : '<span style="color: #94A3B8;">—</span>';
@@ -648,9 +659,7 @@ require_once __DIR__ . '/includes/header.php';
               }
               $varietyDisplay = (string)$entry['variety_display'];
               $stdQty = max(0.001, (float)$entry['std_qty']);
-              $stdQtyDisplay = $stockUnit === 'Nos'
-                  ? '—'
-                  : rtrim(rtrim(number_format($stdQty, 3, '.', ''), '0'), '.') . ' ' . $stockUnit;
+              $stdQtyDisplay = $formatStdQtyDisplay($stockUnit, $stdQty);
             ?>
             <tr>
               <td class="px-3 text-secondary fw-semibold"><?php echo $index + 1; ?></td>
@@ -677,8 +686,8 @@ require_once __DIR__ . '/includes/header.php';
               </td>
 
               <td class="px-3 py-3">
-                <span class="badge rounded-pill px-3 py-2 <?php echo ($bundleStock > 0 || $stock > 0) ? 'bg-success-subtle text-success-emphasis' : 'bg-danger-subtle text-danger-emphasis'; ?>">
-                  <i class="bi <?php echo ($bundleStock > 0 || $stock > 0) ? 'bi-check-circle-fill' : 'bi-dash-circle-fill'; ?> me-1"></i><?php echo htmlspecialchars($availability); ?>
+                <span class="badge rounded-pill px-3 py-2 <?php echo $unitStock > 0 ? 'bg-success-subtle text-success-emphasis' : 'bg-danger-subtle text-danger-emphasis'; ?>">
+                  <i class="bi <?php echo $unitStock > 0 ? 'bi-check-circle-fill' : 'bi-dash-circle-fill'; ?> me-1"></i><?php echo htmlspecialchars($availability); ?>
                 </span>
               </td>
             </tr>
