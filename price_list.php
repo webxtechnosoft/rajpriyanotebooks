@@ -251,7 +251,7 @@ if ($download) {
                 <div style="font-weight: bold; color: #1E293B;">' . htmlspecialchars($varietyDisplay) . '</div>
             </td>
             <td style="text-align: center; color: #334155; font-weight: bold; vertical-align: middle;">' . (!empty($product['pages']) ? htmlspecialchars((string)$product['pages']) : '<span style="color: #94A3B8;">—</span>') . '</td>
-            <td style="text-align: center; color: #334155; font-weight: bold; vertical-align: middle;">' . htmlspecialchars($stdQtyDisplay) . '</td>
+            <td style="text-align: center; color: #334155; font-weight: bold; vertical-align: middle; white-space: nowrap;">' . htmlspecialchars($stdQtyDisplay) . '</td>
             <td style="text-align: right; vertical-align: middle;">' . $mrpHtml . '</td>
             <td style="text-align: right; vertical-align: middle;">' . $salePriceHtml . '</td>
             <td style="text-align: right; vertical-align: middle;">' . $sellingPriceHtml . '</td>
@@ -671,7 +671,7 @@ require_once __DIR__ . '/includes/header.php';
               <td class="px-3 py-3">
                 <div class="fw-bold text-dark"><?php echo htmlspecialchars($varietyDisplay); ?></div>
               </td>
-              <td class="px-3 py-3 text-center fw-bold"><?php echo htmlspecialchars($stdQtyDisplay); ?></td>
+              <td class="px-3 py-3 text-center fw-bold text-nowrap"><?php echo htmlspecialchars($stdQtyDisplay); ?></td>
               <td class="px-3 text-nowrap text-end price-list-price">
                 <?php echo $entry['mrp'] !== null ? format_price($entry['mrp']) : '<span class="text-muted">—</span>'; ?>
               </td>
